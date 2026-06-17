@@ -36,15 +36,27 @@ let streamRequestId: string | null = null;
 const emit = (event: string, payload?: any) => DeviceEventEmitter.emit(event, payload);
 
 // Normalize a QVAC ModelProgressUpdate → {pct, downloaded, total} for the UI.
-// Shape (load-model.d.ts): { percentage, downloaded, total, overallPercentage?, overallDownloaded?, overallTotal? }.
+// Shape (load-model.d.ts): { percentage, downloaded, total, overallPercentage?, ... }.
+// QVAC's blob-download path omits `total`, so derive it from pct+downloaded.
 function progressOf(p: any): { pct: number; downloaded: number; total: number } {
   if (typeof p === 'number') return { pct: Math.round(p * 100), downloaded: 0, total: 0 };
   const pct = Math.round((p?.percentage ?? p?.overallPercentage ?? 0));
-  return {
-    pct,
-    downloaded: p?.downloaded ?? p?.overallDownloaded ?? 0,
-    total: p?.total ?? p?.overallTotal ?? 0,
-  };
+  const downloaded = p?.downloaded ?? p?.overallDownloaded ?? 0;
+  let total = p?.total ?? p?.overallTotal ?? 0;
+  if (!total && pct > 0 && downloaded > 0) total = Math.round(downloaded / (pct / 100));
+  return { pct, downloaded, total };
+}
+
+// Throttle progress emission: QVAC fires onProgress ~100×/sec, which floods
+// React state and freezes the UI. Emit at most every PROGRESS_MIN_MS.
+// ponytail: a single timestamp gate, simplest thing that keeps the UI alive.
+const PROGRESS_MIN_MS = 400;
+let lastProgressEmit = 0;
+function emitProgress(filename: string, pct: number, downloaded: number, total: number, force = false) {
+  const now = Date.now();
+  if (!force && now - lastProgressEmit < PROGRESS_MIN_MS && pct < 100) return;
+  lastProgressEmit = now;
+  emit('downloadProgress', { filename, pct, downloaded, total });
 }
 
 // ───────────────────────────────────────────────────────────────────
@@ -105,7 +117,7 @@ export const Llama = {
       const onP = (p: any) => {
         const pr = progressOf(p);
         onProgress?.(pr.pct);
-        emit('downloadProgress', { filename, pct: pr.pct, downloaded: pr.downloaded, total: pr.total });
+        emitProgress(filename, pr.pct, pr.downloaded, pr.total);
       };
 
       if (isEmbed) {
@@ -182,7 +194,7 @@ export const Llama = {
         assetSrc: src,
         onProgress: (p: any) => {
           const pr = progressOf(p);
-          emit('downloadProgress', { filename, pct: pr.pct, downloaded: pr.downloaded, total: pr.total });
+          emitProgress(filename, pr.pct, pr.downloaded, pr.total);
         },
       } as any);
       emit('downloadComplete', { filename, success: true });
