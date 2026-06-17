@@ -26,19 +26,33 @@ app expects and implements it on the QVAC SDK, emitting the same
 
 - ✅ Boot + QVAC worker init (`react-native-bare-kit` → `@qvac/sdk`)
 - ✅ Model download + load from the QVAC registry (LLM, Whisper, embeddings)
+  with **real download progress** (bytes + %)
 - ✅ Streaming chat (`completion` → `tokenStream` → UI), with tool-calling path
 - ✅ Persistence: conversations + auto-restore of the last model on restart
-- ✅ Whisper auto-load (on-device STT model)
-- ✅ Settings / model picker / conversation list navigation
+- ✅ **TTS** — `expo-speech` (Android platform engine). Tap “Listen” on a reply.
+- ✅ **Embeddings + RAG** — `@qvac/sdk` `ragIngest`/`ragSearch`. Document Library
+  ingests; chat with RAG on retrieves and injects context.
+- ✅ **STT** — `expo-audio` mic capture → QVAC `transcribe`. Tap the mic, speak,
+  tap again; the transcript drops into the input.
+
+## Features and where they run
+
+| Feature | Implementation |
+|---|---|
+| LLM chat / streaming | QVAC `completion`/`unloadModel`/`cancel` |
+| Embeddings + RAG | QVAC `embed`/`ragIngest`/`ragSearch` (workspace `kvaq`) |
+| Speech-to-text | QVAC `transcribe` (Whisper) |
+| Text-to-speech | `expo-speech` (platform engine; audio output, not inference) |
+| Document picking | `expo-document-picker` (file I/O; QVAC has no document API) |
+| MCP / Nostr tool-calling | ported pure-TS from kvak |
 
 ## Known limitations / follow-ups
 
-- **Live-mic STT** (Whisper streaming from the microphone) is stubbed — `transcribe`
-  over an audio file works; wiring real-time capture is a follow-up.
-- **Document ingest / RAG** uses `expo-document-picker` for plain text; PDF/EPUB
-  extraction is not yet wired (QVAC has no document API; it stays RN-native).
-- **TTS** uses the platform engine (audio output I/O); QVAC ONNX TTS would need a
-  large model download.
+- **PDF/EPUB text extraction** is not wired — document ingest supports plain
+  text (paste + `.txt`/`.md` via the picker). PDF/EPUB extraction needs a
+  renderer library (QVAC has no document API).
+- TTS uses the platform engine rather than QVAC's ONNX TTS (which would need a
+  large model download). This is audio output, not inference.
 
 ## Build & run (physical device, USB debugging)
 
