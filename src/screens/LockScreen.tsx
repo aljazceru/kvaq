@@ -1,5 +1,5 @@
 /**
- * Basic security lock for kvak (Phase for full parity with Kvak).
+ * Basic security lock for kvaq (placeholder; full parity is a roadmap phase).
  * PIN entry (demo 4 digit). In real: use keychain, biometric, duress wipe.
  * On correct PIN, set unlocked in state, show app.
  */

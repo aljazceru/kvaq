@@ -2,7 +2,7 @@
 
 On-device AI chat for Android, built on **[QVAC](https://qvac.tether.io)**.
 
-Kvaq is a port of [kvak](https://github.com/aljazceru/kvak) onto the QVAC SDK:
+Kvaq ports the llama.cpp reference app onto the QVAC SDK:
 all inference — LLM chat, embeddings, RAG, speech recognition — runs through
 `@qvac/sdk`, which executes inside an embedded Bare runtime worker via
 `react-native-bare-kit`. No hand-rolled JNI bridges; models load from the QVAC
@@ -44,7 +44,7 @@ app expects and implements it on the QVAC SDK, emitting the same
 | Speech-to-text | QVAC `transcribe` (Whisper) |
 | Text-to-speech | `expo-speech` (platform engine; audio output, not inference) |
 | Document picking | `expo-document-picker` (file I/O; QVAC has no document API) |
-| MCP / Nostr tool-calling | ported pure-TS from kvak |
+| MCP / Nostr tool-calling | ported pure-TS from the reference app |
 
 ## Known limitations / follow-ups
 

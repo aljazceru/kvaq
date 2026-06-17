@@ -1,5 +1,5 @@
 /**
- * Kvak — On-Device AI Chat
+ * Kvaq — On-Device AI Chat
  * Production-grade architecture: Context state, persistence, error boundaries,
  * streaming, stop, copy, markdown, rename, timestamps, errors, retry,
  * system prompt, unload, fork, export, edit, dark/light theme.
@@ -111,7 +111,7 @@ function AppInner() {
           <>
             <View style={s.headerBtn} />
             <Text style={[s.headerTitle, { color: c.textPrimary }]}>
-              {state.screen === 'settings' ? 'Settings' : 'Kvak'}
+              {state.screen === 'settings' ? 'Settings' : 'Kvaq'}
             </Text>
             <View style={s.headerBtn} />
           </>

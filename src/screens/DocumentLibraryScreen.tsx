@@ -1,7 +1,7 @@
 /**
- * Kvak — Document Library for full RAG
+ * Kvaq — Document Library for full RAG
  * Supports paste text + native system file/folder pickers (Android SAF via OpenDocument + OpenDocumentTree).
- * Matches Kvak's UX: real dialog (not path typing), persistable permissions, recursive ingest.
+ * Matches the reference app's UX: real dialog (not path typing), persistable permissions, recursive ingest.
  * Supports PDF, EPUB, TXT, MD, HTML etc via native extraction (pdfbox-android + jsoup in LlamaModule).
  * Full support for documents and folders (recursive text ingest using listSaf + extractTextFromDocument).
  * Integrates with embeddings, retrieval, per-conv RAG toggle in gear, and prompt injection.
@@ -36,7 +36,7 @@ export const DocumentLibraryScreen: React.FC = React.memo(() => {
     setAdding(false);
   }
 
-  // SAF-native document picker (matches Kvak: system dialog, persistable grant, no path entry)
+  // SAF-native document picker (matches Kvaq: system dialog, persistable grant, no path entry)
   async function handlePickDocument() {
     if (!(Llama as any)?.pickDocument) {
       Alert.alert('Unsupported', 'Native document picker not available (rebuild APK after native changes). Use paste for now.');
@@ -61,7 +61,7 @@ export const DocumentLibraryScreen: React.FC = React.memo(() => {
 
   // Recursive SAF ingest for a picked folder tree (using listSaf + extractTextFromDocument).
   // Supports PDF, EPUB + plain text (txt/md/html etc). Extraction happens in native (pdfbox + jsoup).
-  // Mirrors previous path version + Kvak's traverseTree style (BFS via docId).
+  // Mirrors previous path version + the reference traverseTree style (BFS via docId).
   async function ingestSafFolderRecursive(
     treeUri: string,
     folderName: string,

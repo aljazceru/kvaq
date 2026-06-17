@@ -1,5 +1,5 @@
 /**
- * Kvak — Error boundary
+ * Kvaq — Error boundary
  * Catches native module crashes and displays a fallback UI.
  */
 import React, { Component } from 'react';

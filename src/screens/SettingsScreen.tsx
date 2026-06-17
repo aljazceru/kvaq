@@ -1,5 +1,5 @@
 /**
- * Kvak — Settings Screen
+ * Kvaq — Settings Screen
  */
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, Alert, ActivityIndicator, TextInput, Switch } from 'react-native';
@@ -491,7 +491,7 @@ export const SettingsScreen: React.FC = React.memo(() => {
       {/* About */}
       <Text style={[s.sectionTitle, { color: c.textSecondary }]}>About</Text>
       <View style={[s.aboutCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-        <Text style={[s.aboutTitle, { color: c.textPrimary }]}>Kvak</Text>
+        <Text style={[s.aboutTitle, { color: c.textPrimary }]}>Kvaq</Text>
         <Text style={[s.aboutText, { color: c.textSecondary }]}>
           Local AI on your phone via llama.cpp. No data leaves your device.
         </Text>

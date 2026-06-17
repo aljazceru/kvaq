@@ -1,5 +1,5 @@
 /**
- * Kvak — MCP (Model Context Protocol) Client
+ * Kvaq — MCP (Model Context Protocol) Client
  *
  * Connects to remote MCP servers, discovers tools, and executes them.
  * Supports both Streamable HTTP and SSE transports with auto-detection.
@@ -289,7 +289,7 @@ class MCPClient {
           params: {
             protocolVersion: MCP_PROTOCOL_VERSION,
             capabilities: {},
-            clientInfo: { name: 'kvak', version: '1.0.0' },
+            clientInfo: { name: 'kvaq', version: '1.0.0' },
           },
         });
         conn.serverInfo = initResult?.serverInfo;
@@ -314,7 +314,7 @@ class MCPClient {
           params: {
             protocolVersion: MCP_PROTOCOL_VERSION,
             capabilities: {},
-            clientInfo: { name: 'kvak', version: '1.0.0' },
+            clientInfo: { name: 'kvaq', version: '1.0.0' },
           },
         });
         conn.serverInfo = initResult?.serverInfo;

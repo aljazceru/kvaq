@@ -1,5 +1,5 @@
 /**
- * Kvak — Conversation List Screen
+ * Kvaq — Conversation List Screen
  */
 import React, { useCallback, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, TextInput, Modal, Pressable, Alert } from 'react-native';
@@ -99,7 +99,7 @@ export const ConversationListScreen: React.FC = React.memo(() => {
   if (convIds.length === 0) {
     return (
       <View style={s.emptyState}>
-        <Text style={[s.emptyTitle, { color: c.textPrimary }]}>Kvak</Text>
+        <Text style={[s.emptyTitle, { color: c.textPrimary }]}>Kvaq</Text>
         <Text style={[s.emptySub, { color: c.textSecondary }]}>On-device AI. Private by default.</Text>
         <Text style={[s.emptyHint, { color: c.accent }]}>Tap ＋ to start</Text>
       </View>

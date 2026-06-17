@@ -1,5 +1,5 @@
 /**
- * Kvak — Lightweight Markdown renderer
+ * Kvaq — Lightweight Markdown renderer
  * Handles code blocks, bold/italic/inline-code, headings, bullet/numbered lists.
  */
 import React from 'react';

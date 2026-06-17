@@ -1,6 +1,6 @@
 /**
  * Kvaq — native layer, reimplemented on @qvac/sdk.
- * Drop-in replacement for kvak's JNI-based native.ts: exposes the same
+ * Reimplements the native inference layer on @qvac/sdk: exposes the same
  * Llama / Whisper / Speech surfaces and emits the same DeviceEventEmitter
  * events (llamaToken, llamaStreamDone, llamaStreamError, downloadProgress,
  * downloadComplete) so state.tsx and the screens work unchanged.
@@ -272,9 +272,9 @@ export const Llama = {
 // ───────────────────────────────────────────────────────────────────
 // Whisper — on-device transcription via QVAC. Mic capture uses expo-audio:
 // tap mic → record to file → stop → transcribe(file) → emit 'whisperResult'.
-// Matches kvak's event contract so ChatScreen is unchanged.
+// Matches the reference event contract so ChatScreen is unchanged.
 // Voice-activity detection: auto-stop after ~1.5s of silence once speech has
-// started (or 30s hard cap), like kvak's native bridge (silenceThresholdMs).
+// started (or 30s hard cap), mirroring the reference native bridge (silenceThresholdMs).
 // ───────────────────────────────────────────────────────────────────
 let audioRec: any = null;
 let vadTimer: ReturnType<typeof setInterval> | null = null;
@@ -366,7 +366,7 @@ export const Whisper = {
 
 // ───────────────────────────────────────────────────────────────────
 // Speech — TTS via expo-speech (Android platform engine; audio output I/O,
-// no model download). Emits 'ttsDone'/'ttsError' like kvak's native bridge.
+// no model download). Emits 'ttsDone'/'ttsError' mirroring the reference native bridge.
 // ───────────────────────────────────────────────────────────────────
 let ttsReady = false;
 export const Speech = {

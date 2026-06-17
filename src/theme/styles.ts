@@ -1,5 +1,5 @@
 /**
- * Kvak — Shared styles
+ * Kvaq — Shared styles
  * All StyleSheet.create calls in one place.
  */
 import { StyleSheet, Platform } from 'react-native';

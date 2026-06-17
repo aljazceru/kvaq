@@ -1,5 +1,5 @@
 /**
- * Kvak — Type definitions
+ * Kvaq — Type definitions
  */
 
 export interface Message {

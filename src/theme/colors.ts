@@ -1,5 +1,5 @@
 /**
- * Kvak — Theme system
+ * Kvaq — Theme system
  * Memoized color palette for dark/light modes.
  */
 export interface ThemeColors {

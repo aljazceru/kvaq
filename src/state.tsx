@@ -1,5 +1,5 @@
 /**
- * Kvak — App state management via React Context + useReducer.
+ * Kvaq — App state management via React Context + useReducer.
  * All mutable state lives here instead of module-level variables.
  */
 import React, { createContext, useContext, useReducer, useEffect, useRef } from 'react';

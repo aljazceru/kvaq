@@ -1,5 +1,5 @@
 /**
- * Kvak — Chat Screen
+ * Kvaq — Chat Screen
  * Full chat interface with streaming, stop, retry, edit, copy, TTS, STT, tool calls.
  */
 import React, { useState, useRef, useEffect } from 'react';

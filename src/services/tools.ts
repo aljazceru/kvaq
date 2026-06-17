@@ -1,5 +1,5 @@
 /**
- * Kvak — Tool definitions & execution
+ * Kvaq — Tool definitions & execution
  * Built-in tools + MCP remote tool routing (HTTP + Nostr).
  */
 import type { ToolCall, MCPServerConfig } from '../types';

@@ -1,5 +1,5 @@
 /**
- * Kvak — AsyncStorage persistence layer
+ * Kvaq — AsyncStorage persistence layer
  * Saves/loads conversations, settings, and model preferences.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -7,15 +7,15 @@ import type { Conversation, MCPServerConfig } from '../types';
 import type { NostrMCPServerConfig } from './nostr-mcp';
 
 const KEYS = {
-  conversations: '@kvak:conversations',
-  theme: '@kvak:theme',
-  whisperModel: '@kvak:whisperModel',
-  mcpServers: '@kvak:mcpServers',
-  nostrMcpServers: '@kvak:nostrMcpServers',
-  loadedModel: '@kvak:loadedModel',
-  documents: '@kvak:documents',
-  ragVectors: '@kvak:ragVectors',
-  embedModel: '@kvak:embedModel',
+  conversations: '@kvaq:conversations',
+  theme: '@kvaq:theme',
+  whisperModel: '@kvaq:whisperModel',
+  mcpServers: '@kvaq:mcpServers',
+  nostrMcpServers: '@kvaq:nostrMcpServers',
+  loadedModel: '@kvaq:loadedModel',
+  documents: '@kvaq:documents',
+  ragVectors: '@kvaq:ragVectors',
+  embedModel: '@kvaq:embedModel',
 };
 
 /**
