@@ -32,6 +32,18 @@ let streamRequestId: string | null = null;
 
 const emit = (event: string, payload?: any) => DeviceEventEmitter.emit(event, payload);
 
+// Normalize a QVAC ModelProgressUpdate → {pct, downloaded, total} for the UI.
+// Shape (load-model.d.ts): { percentage, downloaded, total, overallPercentage?, overallDownloaded?, overallTotal? }.
+function progressOf(p: any): { pct: number; downloaded: number; total: number } {
+  if (typeof p === 'number') return { pct: Math.round(p * 100), downloaded: 0, total: 0 };
+  const pct = Math.round((p?.percentage ?? p?.overallPercentage ?? 0));
+  return {
+    pct,
+    downloaded: p?.downloaded ?? p?.overallDownloaded ?? 0,
+    total: p?.total ?? p?.overallTotal ?? 0,
+  };
+}
+
 // ───────────────────────────────────────────────────────────────────
 // Llama — on-device LLM + embeddings + RAG via QVAC
 // ───────────────────────────────────────────────────────────────────
@@ -87,27 +99,19 @@ export const Llama = {
       const src = m?.qvacSrc ? qvacModel(m.qvacSrc) : undefined;
       if (!src) { console.warn('[kvaq] no QVAC source for', filename); return false; }
 
+      const onP = (p: any) => {
+        const pr = progressOf(p);
+        onProgress?.(pr.pct);
+        emit('downloadProgress', { filename, pct: pr.pct, downloaded: pr.downloaded, total: pr.total });
+      };
+
       if (isEmbed) {
-        embedModelId = await Q.loadModel({
-          modelSrc: src, modelType: 'embedding' as any,
-          onProgress: (p: any) => {
-            const v = typeof p === 'number' ? p : p?.progress ?? 0;
-            onProgress?.(Math.round(v * 100));
-            emit('downloadProgress', { filename, pct: Math.round(v * 100), downloaded: 0, total: 0 });
-          },
-        });
+        embedModelId = await Q.loadModel({ modelSrc: src, onProgress: onP });
         embedFilename = filename;
         emit('downloadComplete', { filename, success: true });
         return true;
       }
-      llmModelId = await Q.loadModel({
-        modelSrc: src, modelType: 'llm' as any,
-        onProgress: (p: any) => {
-          const v = typeof p === 'number' ? p : p?.progress ?? 0;
-          onProgress?.(Math.round(v * 100));
-          emit('downloadProgress', { filename, pct: Math.round(v * 100), downloaded: 0, total: 0 });
-        },
-      });
+      llmModelId = await Q.loadModel({ modelSrc: src, onProgress: onP });
       llmFilename = filename;
       emit('downloadComplete', { filename, success: true });
       return true;
@@ -174,8 +178,8 @@ export const Llama = {
       await Q.downloadAsset({
         assetSrc: src,
         onProgress: (p: any) => {
-          const v = typeof p === 'number' ? p : p?.progress ?? 0;
-          emit('downloadProgress', { filename, pct: Math.round(v * 100), downloaded: 0, total: 0 });
+          const pr = progressOf(p);
+          emit('downloadProgress', { filename, pct: pr.pct, downloaded: pr.downloaded, total: pr.total });
         },
       } as any);
       emit('downloadComplete', { filename, success: true });
@@ -209,9 +213,14 @@ export const Llama = {
   },
   async ragSearch(query: string, topK = 4, workspace = 'default'): Promise<string[]> {
     if (!embedModelId) return [];
-    const res: any = await Q.ragSearch({ modelId: embedModelId, query, topK, workspace } as any);
-    const chunks = res?.results ?? res?.chunks ?? [];
-    return chunks.map((c: any) => (typeof c === 'string' ? c : c?.text ?? c?.content ?? '')).filter(Boolean);
+    try {
+      const res: any = await Q.ragSearch({ modelId: embedModelId, query, topK, workspace } as any);
+      // returns results: Array<{ id, content, score }>
+      const results = res?.results ?? res ?? [];
+      return (Array.isArray(results) ? results : [])
+        .map((c: any) => (typeof c === 'string' ? c : c?.content ?? c?.text ?? ''))
+        .filter(Boolean);
+    } catch (e) { console.warn('[kvaq] ragSearch:', e); return []; }
   },
 
   // ── SAF / documents: RN-native (QVAC has no API). Phase 4 follow-up. ──
@@ -242,15 +251,25 @@ export const Llama = {
 };
 
 // ───────────────────────────────────────────────────────────────────
-// Whisper — transcription via QVAC. Live-mic capture is Phase 4.
+// Whisper — on-device transcription via QVAC. Mic capture uses expo-audio:
+// tap mic → record to file → stop → transcribe(file) → emit 'whisperResult'.
+// Matches kvak's event contract so ChatScreen is unchanged.
 // ───────────────────────────────────────────────────────────────────
+let audioRec: any = null;
+
+async function ensureAudioPerms(): Promise<boolean> {
+  const mod: any = await import('expo-audio');
+  const perm = await mod.requestPermissionsAsync();
+  return perm?.granted ?? perm?.status === 'granted';
+}
+
 export const Whisper = {
   async loadModel(filename: string): Promise<boolean> {
     try {
       const w = WHISPER_CATALOG.find(x => x.filename === filename);
       const src = w?.qvacSrc ? qvacModel(w.qvacSrc) : undefined;
       if (!src) return false;
-      whisperModelId = await Q.loadModel({ modelSrc: src, modelType: 'whisper' as any });
+      whisperModelId = await Q.loadModel({ modelSrc: src });
       return true;
     } catch (e: any) { console.warn('[kvaq] whisper load:', e?.message); return false; }
   },
@@ -260,26 +279,72 @@ export const Whisper = {
   async transcribeFile(uri: string): Promise<string> {
     if (!whisperModelId) return '';
     const path = uri.startsWith('file://') ? uri.replace('file://', '') : uri;
-    const res: any = await Q.transcribe({ modelId: whisperModelId, audioChunk: path });
-    return res?.text ?? res?.transcript ?? '';
+    try {
+      const res: any = await Q.transcribe({ modelId: whisperModelId, audioChunk: path });
+      return typeof res === 'string' ? res : (res?.text ?? res?.transcript ?? '');
+    } catch (e: any) { console.warn('[kvaq] transcribe:', e?.message); return ''; }
   },
-  // live-mic streaming stub (Phase 4)
-  async startRecording(): Promise<void> {},
-  async stopRecording(): Promise<void> {},
-  async isRecording(): Promise<boolean> { return false; },
+  async startRecording(): Promise<void> {
+    try {
+      const ok = await ensureAudioPerms();
+      if (!ok) { emit('whisperStatus', 'noperm'); return; }
+      const mod: any = await import('expo-audio');
+      await mod.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true } as any);
+      audioRec = new mod.AudioModule.AudioRecorder(mod.RecordingPresets.HIGH_QUALITY);
+      await audioRec.prepareToRecordAsync();
+      audioRec.record();
+    } catch (e: any) { console.warn('[kvaq] startRecording:', e?.message); emit('whisperStatus', 'error'); audioRec = null; }
+  },
+  async stopRecording(): Promise<void> {
+    try {
+      if (!audioRec) return;
+      await audioRec.stop();
+      const uri = audioRec.uri;
+      audioRec = null;
+      if (uri && whisperModelId) {
+        emit('whisperStatus', 'transcribing');
+        const text = await this.transcribeFile(uri);
+        if (text) emit('whisperResult', text);
+        emit('whisperStatus', 'done');
+      } else if (!whisperModelId) {
+        emit('whisperStatus', 'nomodel');
+      }
+    } catch (e: any) { console.warn('[kvaq] stopRecording:', e?.message); emit('whisperStatus', 'error'); audioRec = null; }
+  },
+  async isRecording(): Promise<boolean> { return !!audioRec?.isRecording; },
 };
 
 // ───────────────────────────────────────────────────────────────────
-// Speech — platform TTS via RN native module (audio output I/O; QVAC TTS
-// needs a heavy model download). Inference stays in QVAC; this is playback.
+// Speech — TTS via expo-speech (Android platform engine; audio output I/O,
+// no model download). Emits 'ttsDone'/'ttsError' like kvak's native bridge.
 // ───────────────────────────────────────────────────────────────────
-const SpeechMod: any = (NativeModules as any).SpeechModule;
+let ttsReady = false;
 export const Speech = {
-  async isTTSReady(): Promise<boolean> { return !!SpeechMod; },
-  async speak(text: string): Promise<void> { SpeechMod?.speak?.(text); },
-  async stopSpeaking(): Promise<void> { SpeechMod?.stopSpeaking?.(); },
+  async isTTSReady(): Promise<boolean> {
+    if (ttsReady) return true;
+    try {
+      const mod = await import('expo-speech');
+      const voices = await mod.getAvailableVoicesAsync();
+      ttsReady = voices.length >= 0;  // ready === module present
+      return ttsReady;
+    } catch { return false; }
+  },
+  async speak(text: string): Promise<void> {
+    try {
+      const mod = await import('expo-speech');
+      mod.speak(text, {
+        onDone: () => emit('ttsDone'),
+        onError: () => emit('ttsError'),
+        onStopped: () => emit('ttsDone'),
+      });
+    } catch (e) { emit('ttsError'); }
+  },
+  async stopSpeaking(): Promise<void> {
+    try { (await import('expo-speech')).stop(); emit('ttsDone'); } catch {}
+  },
+  // legacy STT hooks (unused — speech-to-text is Whisper above)
   async startListening(): Promise<void> {},
   async stopListening(): Promise<void> {},
   async isListening(): Promise<boolean> { return false; },
-  async isSTTAvailable(): Promise<boolean> { return false; },
+  async isSTTAvailable(): Promise<boolean> { return !!whisperModelId; },
 };

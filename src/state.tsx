@@ -555,64 +555,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-9);
   }
 
-  // Add document: chunk, embed each, store vectors + doc meta
+  // Add document: delegate chunking + embedding to QVAC's native RAG
+  // (workspace 'kvaq'). Doc metadata is tracked in app state for the UI.
   async function addRAGDocument(title: string, content: string, source: 'paste' | 'file' | 'directory' = 'paste') {
     if (!state.embedLoaded) {
-      // always load embed if RAG will be used
       const defaultEmbed = EMBED_CATALOG[0];
       await loadEmbedModel(defaultEmbed.filename);
     }
-    const chunks = chunkText(content);
-    const vectors: any = { ...state.ragVectors };
-    const chunkIds: string[] = [];
-    for (let i = 0; i < chunks.length; i++) {
-      const ch = chunks[i];
-      const vec = await getEmbeddings(ch);
-      if (vec.length === 0) continue;
-      const cid = `c_${uid()}`;
-      vectors[cid] = { vector: vec, text: ch, docId: '', title };
-      chunkIds.push(cid);
-    }
+    // rough chunk count for the UI badge (QVAC does its own chunking)
+    const approxChunks = chunkText(content).length;
+    try { await Llama?.ragIngest([content], 'kvaq'); }
+    catch (e) { console.warn('ragIngest failed:', e); }
     const docId = `d_${uid()}`;
-    // update vectors with docId
-    chunkIds.forEach(cid => { if (vectors[cid]) vectors[cid].docId = docId; });
     const doc = {
       id: docId,
       title,
       content,
-      chunks: chunks.length,
+      chunks: approxChunks,
       source,
       addedAt: Date.now(),
     };
     dispatch({ type: 'ADD_DOCUMENT', doc });
-    dispatch({ type: 'SET_RAG_VECTORS', vectors });
-    // persist
-    // for MVP, rely on state persist? or extend storage later
+    // keep a placeholder in ragVectors so the UI's "docs loaded" count works
+    dispatch({ type: 'SET_RAG_VECTORS', vectors: { ...state.ragVectors, [docId]: { vector: [], text: title, docId, title } } });
   }
 
-  // Retrieve top k relevant chunks for query
+  // Retrieve top-k chunks for a query via QVAC's native vector search.
   async function retrieveRAGContext(query: string, k = 5): Promise<string> {
     if (!state.embedLoaded) {
       const defaultEmbed = EMBED_CATALOG[0];
       await loadEmbedModel(defaultEmbed.filename);
     }
-    if (Object.keys(state.ragVectors).length === 0) return '';
-    const qvec = await getEmbeddings(query);
-    if (qvec.length === 0) return '';
-    const scored = Object.entries(state.ragVectors).map(([cid, v]) => ({
-      cid,
-      score: cosineSim(qvec, v.vector),
-      text: v.text,
-      title: v.title,
-    }));
-    scored.sort((a, b) => b.score - a.score);
-    const top = scored.slice(0, k);
-    if (top.length === 0) return '';
-    let ctx = '';
-    top.forEach((t) => {
-      ctx += `Source "${t.title}": ${t.text}\n`;
-    });
-    return ctx ? `Additional context from the user's private documents (consider if relevant, but do not repeat these source blocks verbatim in your reply):\n${ctx}\n` : '';
+    const chunks = await Llama?.ragSearch(query, k, 'kvaq');
+    if (!chunks || chunks.length === 0) return '';
+    const ctx = chunks.map((c: string) => `Source: ${c}`).join('\n\n');
+    return `Additional context from the user's private documents (consider if relevant, but do not repeat these source blocks verbatim in your reply):\n${ctx}\n`;
   }
 
   function forkConversation(id: string) {

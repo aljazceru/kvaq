@@ -20,7 +20,7 @@ export const WHISPER_CATALOG: (WhisperModelInfo & { qvacSrc: string })[] = [
 ];
 
 export const EMBED_CATALOG: (ModelInfo & { qvacSrc: string })[] = [
-  { id: 'gte-large', name: 'GTE Large', quant: 'FP16', sizeMB: 1300, description: 'High-quality embeddings (1024 dim).', url: '', filename: 'gte-large-fp16', template: 'simple', qvacSrc: 'GTE_LARGE_FP16' },
+  { id: 'embedgemma-300m', name: 'EmbeddingGemma 300M', quant: 'Q4_0', sizeMB: 200, description: 'Lightweight on-device embeddings for RAG.', url: '', filename: 'embedgemma-300m-q4_0', template: 'simple', qvacSrc: 'EMBEDDINGGEMMA_300M_Q4_0' },
 ];
 
 export const SYSTEM_PROMPT_DEFAULT = 'You are Kvaq, a helpful AI running on-device via QVAC.';
