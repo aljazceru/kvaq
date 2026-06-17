@@ -273,8 +273,21 @@ export const Llama = {
 // Whisper — on-device transcription via QVAC. Mic capture uses expo-audio:
 // tap mic → record to file → stop → transcribe(file) → emit 'whisperResult'.
 // Matches kvak's event contract so ChatScreen is unchanged.
+// Voice-activity detection: auto-stop after ~1.5s of silence once speech has
+// started (or 30s hard cap), like kvak's native bridge (silenceThresholdMs).
 // ───────────────────────────────────────────────────────────────────
 let audioRec: any = null;
+let vadTimer: ReturnType<typeof setInterval> | null = null;
+
+// VAD tuning (dBFS, expo-audio metering scale). Quiet room ambient ~ -55..-45,
+// normal close-mic speech ~ -30..-10. -40 sits above typical room noise so the
+// silence timer actually advances when the user stops talking.
+// ponytail: fixed threshold — bump down if quiet speech isn't detected, up if
+// ambient noise keeps it from stopping. A loud room may need adaptive floor.
+const VAD_SPEECH_DB = -40;       // louder than this counts as speech
+const VAD_SILENCE_MS = 1500;     // stop after this much post-speech quiet
+const VAD_MAX_MS = 30000;        // hard cap regardless of speech
+const VAD_POLL_MS = 150;
 
 async function ensureAudioPerms(): Promise<boolean> {
   const perm = await requestRecordingPermissionsAsync();
@@ -307,12 +320,32 @@ export const Whisper = {
       const ok = await ensureAudioPerms();
       if (!ok) { emit('whisperStatus', 'noperm'); return; }
       await setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true } as any);
-      audioRec = new (ExpoAudioModule as any).AudioRecorder(RecordingPresets.HIGH_QUALITY);
+      audioRec = new (ExpoAudioModule as any).AudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
       await audioRec.prepareToRecordAsync();
       audioRec.record();
+      emit('whisperStatus', 'recording');
+      // Voice-activity loop: detect speech, then auto-stop on silence / max cap.
+      let heardSpeech = false;
+      let lastSpeechAt = Date.now();
+      const startedAt = Date.now();
+      vadTimer = setInterval(() => {
+        try {
+          if (!audioRec) return;
+          const st = audioRec.getStatus();
+          const db = typeof st?.metering === 'number' ? st.metering : -100;
+          const now = Date.now();
+          if (db > VAD_SPEECH_DB) { heardSpeech = true; lastSpeechAt = now; }
+          const silentFor = now - lastSpeechAt;
+          if ((heardSpeech && silentFor >= VAD_SILENCE_MS) || (now - startedAt) >= VAD_MAX_MS) {
+            if (vadTimer) { clearInterval(vadTimer); vadTimer = null; }
+            this.stopRecording();
+          }
+        } catch { /* recorder torn down */ }
+      }, VAD_POLL_MS);
     } catch (e: any) { console.warn('[kvaq] startRecording:', e?.message); emit('whisperStatus', 'error'); audioRec = null; }
   },
   async stopRecording(): Promise<void> {
+    if (vadTimer) { clearInterval(vadTimer); vadTimer = null; }
     try {
       if (!audioRec) return;
       await audioRec.stop();

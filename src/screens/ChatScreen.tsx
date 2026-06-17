@@ -172,7 +172,6 @@ export const ChatScreen: React.FC = React.memo(() => {
   async function toggleSTT() {
     if (sttActive) {
       Whisper?.stopRecording();
-      Speech?.stopListening();
       setSttActive(false);
       setSttPartial('');
       return;
@@ -186,11 +185,12 @@ export const ChatScreen: React.FC = React.memo(() => {
     setSttPartial('Listening…');
     if (Whisper && state.whisperLoaded) {
       Whisper.startRecording();
-    } else if (Speech) {
-      Speech.startListening().catch(() => setSttActive(false));
     } else {
+      // No system STT in this app (expo-speech is TTS-only). Don't hang —
+      // the Whisper model auto-loads on startup; tell the user to wait.
       setSttActive(false);
-      Alert.alert('Not Available', 'No speech recognition engine found.');
+      setSttPartial('');
+      Alert.alert('Voice Model Loading', 'The speech model is still loading. Try again in a moment.');
     }
   }
 
