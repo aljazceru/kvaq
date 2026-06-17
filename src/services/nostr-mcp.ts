@@ -32,7 +32,7 @@ const GIFT_WRAP_KIND = 1059;
 /** ContextVM server announcement kind (addressable, per @contextvm/sdk). */
 const SERVER_ANNOUNCEMENT_KIND = 11316;
 const MCP_PROTOCOL_VERSION = '2025-03-26';
-const TIMEOUT_MS = 60_000; // LLM-backed tools (patch review, etc.) can take 30-60s; short timeouts cut them off. Failed/dead servers still fail fast at the relay level.
+const TIMEOUT_MS = 90_000; // LLM-backed + cold-starting community servers; retry on all relays.
 
 /** Default relays to query for server discovery (mirrors the SDK's bootstrap list). */
 const DISCOVERY_RELAYS = [
