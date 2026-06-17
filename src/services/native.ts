@@ -12,6 +12,9 @@
 import { Platform, DeviceEventEmitter, NativeModules } from 'react-native';
 import * as Q from '@qvac/sdk';
 import { MODEL_CATALOG, EMBED_CATALOG, WHISPER_CATALOG, findModelByFilename } from './constants';
+// Static imports so expo-audio / expo-speech are bundled (dynamic import() can
+// tree-shake the AudioRecorder constructor away under Metro/Hermes).
+import { AudioModule as ExpoAudioModule, RecordingPresets, setAudioModeAsync, requestRecordingPermissionsAsync } from 'expo-audio';
 
 // ─── shared registry of QVAC model-source constants (re-exported by the SDK) ───
 // The SDK exposes model constants (LLAMA_3_2_1B_INST_Q4_0, WHISPER_TINY_Q8_0, …)
@@ -258,8 +261,7 @@ export const Llama = {
 let audioRec: any = null;
 
 async function ensureAudioPerms(): Promise<boolean> {
-  const mod: any = await import('expo-audio');
-  const perm = await mod.requestPermissionsAsync();
+  const perm = await requestRecordingPermissionsAsync();
   return perm?.granted ?? perm?.status === 'granted';
 }
 
@@ -288,9 +290,8 @@ export const Whisper = {
     try {
       const ok = await ensureAudioPerms();
       if (!ok) { emit('whisperStatus', 'noperm'); return; }
-      const mod: any = await import('expo-audio');
-      await mod.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true } as any);
-      audioRec = new mod.AudioModule.AudioRecorder(mod.RecordingPresets.HIGH_QUALITY);
+      await setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true } as any);
+      audioRec = new (ExpoAudioModule as any).AudioRecorder(RecordingPresets.HIGH_QUALITY);
       await audioRec.prepareToRecordAsync();
       audioRec.record();
     } catch (e: any) { console.warn('[kvaq] startRecording:', e?.message); emit('whisperStatus', 'error'); audioRec = null; }
