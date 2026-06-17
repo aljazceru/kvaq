@@ -15,6 +15,7 @@ import { MODEL_CATALOG, EMBED_CATALOG, WHISPER_CATALOG, findModelByFilename } fr
 // Static imports so expo-audio / expo-speech are bundled (dynamic import() can
 // tree-shake the AudioRecorder constructor away under Metro/Hermes).
 import { AudioModule as ExpoAudioModule, RecordingPresets, setAudioModeAsync, requestRecordingPermissionsAsync } from 'expo-audio';
+import { stripThink, filterThink } from './thinkFilter';
 
 // ─── shared registry of QVAC model-source constants (re-exported by the SDK) ───
 // The SDK exposes model constants (LLAMA_3_2_1B_INST_Q4_0, WHISPER_TINY_Q8_0, …)
@@ -58,6 +59,8 @@ function emitProgress(filename: string, pct: number, downloaded: number, total: 
   lastProgressEmit = now;
   emit('downloadProgress', { filename, pct, downloaded, total });
 }
+
+// ─── hide Qwen3 reasoning (<think>...</think>) from the user — see thinkFilter.ts ───
 
 // ───────────────────────────────────────────────────────────────────
 // Llama — on-device LLM + embeddings + RAG via QVAC
@@ -142,7 +145,8 @@ export const Llama = {
   async completeHistory(history: Msg[], maxTokens = 256): Promise<string> {
     if (!llmModelId) return '';
     const run = Q.completion({ modelId: llmModelId, history, stream: false, maxTokens } as any);
-    return ((await (run as any).text) ?? '') as string;
+    const text = ((await (run as any).text) ?? '') as string;
+    return stripThink(text);
   },
 
   async streamHistory(history: Msg[], maxTokens = 256): Promise<void> {
@@ -150,8 +154,8 @@ export const Llama = {
     try {
       const run = Q.completion({ modelId: llmModelId, history, stream: true, maxTokens } as any);
       streamRequestId = run.requestId;
-      for await (const token of run.tokenStream) {
-        emit('llamaToken', token);
+      for await (const out of filterThink(run.tokenStream)) {
+        emit('llamaToken', out);
       }
       streamRequestId = null;
       emit('llamaStreamDone', {});
