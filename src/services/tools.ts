@@ -38,30 +38,79 @@ export const TOOLS: Record<string, (args: Record<string, any>) => string> = {
 export function buildToolPrompt(
   mcpTools: Array<{ name: string; description?: string; inputSchema?: any }>,
 ): string {
-  let prompt = `You can use tools by writing: [TOOL: tool_name {"param":"value"}]\n\nBuilt-in tools:\n`;
-  prompt += `- calculator(expression) — Evaluate a math expression\n`;
-  prompt += `- weather(location) — Get weather for a location\n`;
-  prompt += `- search(query) — Search the web\n`;
-  prompt += `- datetime() — Current date and time\n`;
+  const builtin = [
+    { name: 'calculator', params: 'expression: string', desc: 'Evaluate a math expression', when: 'the user asks for a calculation or math result' },
+    { name: 'weather', params: 'location: string', desc: 'Get weather for a location', when: 'the user asks about weather, temperature, or forecast' },
+    { name: 'search', params: 'query: string', desc: 'Search the web', when: 'the user asks about current events, facts, or anything you do not know' },
+    { name: 'datetime', params: '', desc: 'Current date and time', when: 'the user asks the time or date' },
+  ];
+  const remote = mcpTools.map(t => {
+    const props = t.inputSchema?.properties;
+    const params = props
+      ? Object.entries(props).map(([k, v]: [string, any]) => `${k}: ${v.type || 'string'}`).join(', ')
+      : '';
+    return { name: t.name, params, desc: t.description || 'Remote tool', when: triggerFor(t) };
+  });
+  const all = [...builtin, ...remote];
 
-  if (mcpTools.length > 0) {
-    prompt += `\nRemote MCP tools:\n`;
-    for (const tool of mcpTools) {
-      const props = tool.inputSchema?.properties;
-      const params = props
-        ? Object.entries(props)
-            .map(([k, v]: [string, any]) => `${k}: ${v.type || 'string'}`)
-            .join(', ')
-        : '';
-      const req = tool.inputSchema?.required?.length
-        ? ` (required: ${tool.inputSchema.required.join(', ')})`
-        : '';
-      prompt += `- ${tool.name}(${params})${req} — ${tool.description || 'Remote tool'}\n`;
-    }
+  const lines = [
+    'You have tools. Use them whenever they can answer the user\'s question — do NOT guess or say you cannot help if a tool exists for the task. You MUST call the tool first, then answer using its result.',
+    '',
+    '## How to call a tool',
+    'Reply with EXACTLY ONE line and nothing else (no greeting, no thinking, no explanation, no quotes around it):',
+    '    [TOOL: tool_name {"param": "value"}]',
+    'For a tool that takes no arguments, use empty braces: [TOOL: tool_name {}]',
+    'After I reply with the tool result, give the final answer to the user in plain language.',
+    '',
+    '## Tools',
+  ];
+  for (const t of all) {
+    const sig = t.params ? `(${t.params})` : '()';
+    const desc = t.desc.replace(/\.+$/, '');
+    lines.push(`- ${t.name}${sig} — ${desc}. CALL THIS WHEN: ${t.when}.`);
   }
 
-  prompt += `\nWhen you need to use a tool, output *exactly and only* one line in the format [TOOL: tool_name {"param":"value"}] with nothing else before or after it (no "searching the web...", no explanations, no extra text). After a tool result is provided in the next turn, give the final answer naturally.`;
-  return prompt;
+  // Concrete few-shot examples — small models follow examples far more reliably
+  // than prose rules. Use the first two real tools if present.
+  lines.push('', '## Examples');
+  const examples = remote.length >= 2 ? remote.slice(0, 2) : remote.length === 1 ? [remote[0], builtin[0]] : [builtin[2], builtin[3]];
+  for (const t of examples) {
+    const q = exampleQuestion(t);
+    const arg = t.params ? exampleArgs(t) : '{}';
+    lines.push(`User: ${q}`);
+    lines.push(`Assistant: [TOOL: ${t.name} ${arg}]`);
+  }
+
+  return lines.join('\n');
+}
+
+/** Heuristic "when to call" hint from a tool's name/description. */
+function triggerFor(t: { name: string; description?: string; inputSchema?: any }): string {
+  const d = `${t.name} ${t.description || ''}`.toLowerCase();
+  if (/price|bitcoin|btc|crypto|stock|ticker|rate/.test(d)) return 'the user asks about a price, rate, or market value';
+  if (/weather|temperature|forecast/.test(d)) return 'the user asks about weather';
+  if (/time|date|clock/.test(d)) return 'the user asks the time or date';
+  if (/search|web|lookup|find|query/.test(d)) return 'the user asks for information you do not already know';
+  if (/stat|count|number|total|how many/.test(d)) return 'the user asks for a count, total, or statistic';
+  if (/location|geo|place|where|map|route/.test(d)) return 'the user asks about a place or location';
+  return 'the user\'s question matches what this tool does';
+}
+
+function exampleQuestion(t: { name: string; params: string; desc: string }): string {
+  const d = `${t.name} ${t.desc}`.toLowerCase();
+  if (/price|bitcoin|btc|crypto|stock/.test(d)) return 'What is bitcoin trading at right now?';
+  if (/weather/.test(d)) return 'What is the weather in Tokyo?';
+  if (/time|date/.test(d)) return 'What time is it?';
+  if (/stat|count|spot|how many/.test(d)) return 'How many are there in total?';
+  return `Tell me about it using the ${t.name} tool`;
+}
+
+function exampleArgs(t: { name: string; params: string }): string {
+  const p = t.params || '';
+  if (/location/.test(p)) return '{"location": "Tokyo"}';
+  if (/query/.test(p)) return '{"query": "example"}';
+  if (/expression/.test(p)) return '{"expression": "2+2"}';
+  return '{}';
 }
 
 // ─── Tool Call Processing ──────────────────────────────────────────
