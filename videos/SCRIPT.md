@@ -1,79 +1,38 @@
-# Kvaq — Product Showcase Video Script
+# Kvaq — Product Showcase (scene clips for post-production)
 
-**Length:** ~75–90 seconds (final cut)
-**Format:** on-device screen capture, captions burned in (no audio). Add voiceover by reading the V/O lines.
-**Core message:** Real AI that runs **100% on your phone** — and can still reach out to **decentralized Nostr tools** when it needs live data. Private by default, powerful when you want it.
+Three **clean, caption-free** screen captures from the Pixel 9a — portrait
+1080×2424 @ 30fps. Drop the phone video center-stage in a 16:9 (YouTube) canvas
+and add your titles / voiceover on the sides. Nothing is burned into the video.
 
----
+| Clip | File | Dur | What it shows |
+|---|---|---|---|
+| **Scene 1** | `scene1-on-device-llm.mp4` | 30s | Fresh chat → "Write a haiku about privacy" → on-device **Llama 3.2 1B** answers. Fully local. The empty-chat tagline "All inference runs on your device. Nothing leaves this phone." is visible. |
+| **Scene 2** | `scene2-nostr-mcp.mp4` | 11s | Settings → **Nostr MCP Servers (ContextVM)**. Slow scroll revealing the "end-to-end encrypted via NIP-44" subtitle and a connected server (`KvaqDemo`, 2 tools). |
+| **Scene 3** | `scene3-bitcoin-tool.mp4` | 32s | The hero. "What is the current price of Bitcoin?" → on-device **Qwen3 4B** calls the `bitcoin_price` tool over Nostr → answers **"Bitcoin is currently trading at $64,113 USD."** Dead "thinking" air is cut (send → answer). |
 
-## SCENE 1 — Private, on-device intelligence  (~20s)
+`raw-scene{1,2,3}.mp4` are the unedited full-length captures (scene 3 raw is
+~200s; the delivered clip trims the middle).
 
-**On screen:** Fresh chat. The tagline is visible at the top of the empty chat:
-> *All inference runs on your device. Nothing leaves this phone.*
+## Suggested side titles (you add these around the video)
 
-**Action:** User types and sends:
-> *Write a haiku about privacy.*
+- **Scene 1:** `Runs a real LLM on your phone.` / `100% private · no cloud`
+- **Scene 2:** `Tool servers over Nostr.` / `End-to-end encrypted (NIP-44)`
+- **Scene 3:** `Local brain, live tools.` / `On-device model → Nostr tool call → answer`
+- **Closer:** `Kvaq — Private AI on your phone. Local models + Nostr tools.`
 
-**Result:** The on-device model (Qwen3 4B) writes a haiku. No network. No cloud.
+## Voiceover (≈75s total, read aloud)
+1. "Kvaq runs a real large language model entirely on your phone — your words never leave the device."
+2. "Connect to tool servers over Nostr, the decentralized protocol. Every request is end-to-end encrypted."
+3. "Watch this — the model on your phone reaches out to a Nostr tool for live data, and answers. Local intelligence, decentralized tools."
 
-**V/O:** *"Kvaq runs a real large language model entirely on your phone. Your words never leave the device — there is no server in the middle."*
-
-**Caption:** `On-device LLM · 100% private · no cloud`
-
----
-
-## SCENE 2 — A decentralized toolkit over Nostr  (~15s)
-
-**On screen:** Settings → **Nostr MCP Servers (ContextVM)**. A server is connected, showing its tools.
-
-**Action (optional beat):** Tap **🔍 Discover servers** → *"204 servers found"* scrolls by — the live ecosystem.
-
-**V/O:** *"Connect to tool servers over Nostr — the decentralized protocol. Every request is end-to-end encrypted. Browse hundreds of community-run servers, or run your own."*
-
-**Caption:** `Nostr MCP · end-to-end encrypted (NIP-44)`
-
----
-
-## SCENE 3 — The money shot: local brain + live Nostr tools  (~30–40s)
-
-**On screen:** Back in chat. Tools enabled.
-
-**Action:** User types and sends:
-> *What is the current price of Bitcoin?*
-
-**Result:** The **on-device** model decides it needs live data, calls the `bitcoin_price` tool over Nostr, and answers:
-> *Bitcoin is currently trading at $XX,XXX USD.*
-
-**V/O:** *"Watch this. The model on your phone recognizes it needs fresh data, reaches out to a Nostr tool server, and answers — all without sending your conversation anywhere. Local intelligence, decentralized tools."*
-
-**Caption:** `On-device model → encrypted Nostr tool call → live answer`
-
----
-
-## SCENE 4 (bonus) — Your documents, searched locally  (~20s, if time permits)
-
-**On screen:** Document Library (RAG). A doc is ingested.
-
-**Action:** In chat with RAG on:
-> *What is the gate code?*
-
-**Result:** Model retrieves from the local doc and answers *"The gate code is ORANGE7."*
-
-**V/O:** *"Even your documents stay local. Drop in notes, and the model searches them with on-device embeddings — semantic retrieval that never touches a server."*
-
-**Caption:** `Local embeddings + RAG · documents never uploaded`
-
----
-
-## Closing card  (~5s)
-
-**Caption:** `Kvaq — Private AI. On your phone. Powered by Nostr tools.`
-
----
-
-## Execution notes (operator)
-
-- **Model:** Qwen3 4B loaded (hero model). Scene 1 uses a creative prompt so no tool fires.
-- **Nostr server:** the self-hosted **Kvaq Demo Server** (`demo-server/`) — `bitcoin_price` + `kvaq_status`. Always up, ~4s connect, live CoinGecko data.
-- **Record:** `adb shell screenrecord` per scene (180s cap), then `ffmpeg` concat + burn captions.
-- **Reliability:** the improved tool prompt makes Scene 3 fire reliably (3/3 in testing). If the model doesn't call the tool, re-send — it's stochastic.
+## Notes for the editor
+- **Two models appear**: Scene 1 uses Llama 3.2 1B (fast, snappy); Scene 3 uses
+  Qwen3 4B (the only model that reliably emits the exact tool-call format). If
+  you want to call out the switch, the script above accommodates it; otherwise
+  the cuts hide it.
+- **Scene 3 has a hard cut** in the middle (send → answer) where ~180s of
+  on-device "thinking" was removed. Drop a "working…" / spinner / brand beat
+  across the cut if you want it seamless.
+- The Nostr server in Scene 3 is a self-hosted Kvaq Demo gateway
+  (`demo-server/`) returning real live CoinGecko data — public ContextVM
+  servers were too flaky to record against.
