@@ -124,6 +124,8 @@ export async function processToolCalls(
   toolsEnabled: boolean,
   mcpServers: MCPServerConfig[] = [],
   nostrServers: NostrMCPServerConfig[] = [],
+  /** Fired right before each tool executes, so the UI can show live progress. */
+  onToolStart?: (name: string, kind: 'nostr' | 'http' | 'builtin') => void,
 ): Promise<{ cleaned: string; toolCalls: ToolCall[] }> {
   const toolCalls: ToolCall[] = [];
   let cleaned = response;
@@ -171,6 +173,7 @@ export async function processToolCalls(
       // Check Nostr MCP first (more specific)
       const nostrServer = nostrToolMap.get(rc.name);
       if (nostrServer) {
+        onToolStart?.(rc.name, 'nostr');
         try {
           result = await nostrMcpClient.callTool(nostrServer, rc.name, args);
         } catch (e: any) {
@@ -180,6 +183,7 @@ export async function processToolCalls(
         // Then HTTP MCP
         const mcpServer = mcpToolMap.get(rc.name);
         if (mcpServer) {
+          onToolStart?.(rc.name, 'http');
           try {
             result = await mcpClient.callTool(mcpServer, rc.name, args);
           } catch (e: any) {
@@ -189,6 +193,7 @@ export async function processToolCalls(
           // Built-in tool
           const fn = TOOLS[rc.name];
           if (fn) {
+            onToolStart?.(rc.name, 'builtin');
             result = fn(args);
           } else {
             continue; // unknown tool, skip (marker still stripped below)

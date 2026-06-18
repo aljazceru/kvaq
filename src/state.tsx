@@ -362,10 +362,13 @@ interface AppContextValue {
   connectNostrServer: (config: NostrMCPServerConfig, silent?: boolean) => Promise<void>;
   /** Disconnect from a Nostr MCP server */
   disconnectNostrServer: (id: string) => void;
-  /** Get the tool prompt including all MCP tools */
   getToolPrompt: () => string;
-  /** Process tool calls (built-in + HTTP MCP + Nostr MCP) */
-  executeToolCalls: (response: string, toolsEnabled: boolean) => Promise<{ cleaned: string; toolCalls: import('./types').ToolCall[] }>;
+  /** Process tool calls (built-in + HTTP MCP + Nostr MCP). */
+  executeToolCalls: (
+    response: string,
+    toolsEnabled: boolean,
+    onToolStart?: (name: string, kind: 'nostr' | 'http' | 'builtin') => void,
+  ) => Promise<{ cleaned: string; toolCalls: import('./types').ToolCall[] }>;
   // Embeddings (for RAG)
   loadEmbedModel: (filename: string) => Promise<boolean>;
   getEmbeddings: (text: string) => Promise<number[]>;
@@ -705,8 +708,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return buildToolPrompt(allTools);
   }
 
-  async function executeToolCalls(response: string, toolsEnabled: boolean) {
-    return processToolCalls(response, toolsEnabled, state.mcpServers, state.nostrServers);
+  async function executeToolCalls(
+    response: string,
+    toolsEnabled: boolean,
+    onToolStart?: (name: string, kind: 'nostr' | 'http' | 'builtin') => void,
+  ) {
+    return processToolCalls(response, toolsEnabled, state.mcpServers, state.nostrServers, onToolStart);
   }
 
   // ─── Init ─────────────────────────────────────────────────────────

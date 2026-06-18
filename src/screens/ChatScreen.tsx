@@ -30,6 +30,9 @@ export const ChatScreen: React.FC = React.memo(() => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [streamingText, setStreamingText] = useState('');
+  // Live status while a remote (Nostr/HTTP MCP) tool is being called, so the
+  // user sees the call happen before the answer rewrites it. Cleared on done.
+  const [toolStatus, setToolStatus] = useState('');
   const [sttActive, setSttActive] = useState(false);
   const [sttPartial, setSttPartial] = useState('');
   const [ttsPlaying, setTtsPlaying] = useState(false);
@@ -49,10 +52,20 @@ export const ChatScreen: React.FC = React.memo(() => {
 
   // ─── Async message finalizer (MCP tools need network) ───────
 
+  // Human-readable status shown in the bubble while a remote tool runs.
+  // Kind comes from processToolCalls' onToolStart hook.
+  function toolStatusText(name: string, kind: 'nostr' | 'http' | 'builtin'): string {
+    if (kind === 'nostr') return `🔗 Calling ${name} over Nostr…`;
+    if (kind === 'http') return `🔌 Calling ${name}…`;
+    return `🛠 Running ${name}…`;
+  }
+
   async function finalizeMessage(text: string) {
     if (!state.activeConvId) return;
     try {
-      let { cleaned, toolCalls } = await executeToolCalls(text, conv?.toolsEnabled ?? false);
+      const onToolStart = (name: string, kind: 'nostr' | 'http' | 'builtin') =>
+        setToolStatus(toolStatusText(name, kind));
+      let { cleaned, toolCalls } = await executeToolCalls(text, conv?.toolsEnabled ?? false, onToolStart);
 
       // If tools were used, do a *second generation pass* feeding the tool results back
       // so the model can synthesize a clean final answer. This way the visible output
@@ -100,6 +113,7 @@ export const ChatScreen: React.FC = React.memo(() => {
         message: { id: `m_${uid()}`, role: 'assistant', content: e.message || String(e), isError: true },
       });
     }
+    setToolStatus('');
     setLoading(false);
   }
 
@@ -212,6 +226,7 @@ export const ChatScreen: React.FC = React.memo(() => {
     setInput('');
     setLoading(true);
     setStreamingText('');
+    setToolStatus('');
     Keyboard.dismiss();
 
     const conv = state.convs[state.activeConvId];
@@ -255,7 +270,9 @@ export const ChatScreen: React.FC = React.memo(() => {
         await (Llama as any).streamHistory(history, 512);
       } else if (Llama) {
         let response = await Llama.complete(text, 512);
-        let { cleaned, toolCalls } = await executeToolCalls(response, conv?.toolsEnabled ?? false);
+        const onToolStart = (name: string, kind: 'nostr' | 'http' | 'builtin') =>
+          setToolStatus(toolStatusText(name, kind));
+        let { cleaned, toolCalls } = await executeToolCalls(response, conv?.toolsEnabled ?? false, onToolStart);
 
         if (toolCalls.length > 0) {
           // same continuation logic as streaming path for clean final answer
@@ -288,6 +305,7 @@ export const ChatScreen: React.FC = React.memo(() => {
             toolCalls: toolCalls.length ? toolCalls : undefined,
           },
         });
+        setToolStatus('');
         setLoading(false);
       }
     } catch (e: any) {
@@ -296,6 +314,7 @@ export const ChatScreen: React.FC = React.memo(() => {
         convId: state.activeConvId!,
         message: { id: `m_${uid()}`, role: 'assistant', content: e.message || String(e), isError: true },
       });
+      setToolStatus('');
       setLoading(false);
     }
   }
@@ -491,7 +510,9 @@ export const ChatScreen: React.FC = React.memo(() => {
         ) : loading && !streamingText ? (
           <View style={[s.bubbleRow, s.bubbleRowAsst]}>
             <View style={[s.bubble, { backgroundColor: c.assistantBubble, borderBottomLeftRadius: 4 }]}>
-              <Text style={{ color: c.textSecondary, fontSize: 14 }}>Thinking…</Text>
+              <Text style={{ color: toolStatus ? c.accent : c.textSecondary, fontSize: 14 }}>
+                {toolStatus || 'Thinking…'}{' \u200d'}
+              </Text>
             </View>
           </View>
         ) : null}
