@@ -36,3 +36,4 @@ android/app/src/main/res/drawable-*/
 
 # OS
 .DS_Store
+videos/
