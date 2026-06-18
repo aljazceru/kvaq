@@ -14,6 +14,11 @@ eq('strip + trim leading ws', stripThink('<think>x</think>\n\nThe gate code is O
 eq('no block passes through', stripThink('plain reply'), 'plain reply');
 eq('unclosed block dropped', stripThink('<think>half-baked reasoning no close'), '');
 eq('block mid-text', stripThink('Before. <think>shh</think>After.'), 'Before. After.');
+// orphan </think> (opening was stripped during streaming) — the leak seen in the video
+eq('strip orphan close only', stripThink('</think>Hello world'), 'Hello world');
+eq('strip orphan close + answer', stripThink('</think>\n\nBitcoin is $64000'), 'Bitcoin is $64000');
+eq('strip orphan close mid', stripThink('Some text </think> more text'), 'Some text more text');
+eq('strip stray close after answer', stripThink('Bitcoin is $64000.</think>'), 'Bitcoin is $64000.');
 
 // --- tagPrefixLen ---
 eq('prefix: "<th" held', tagPrefixLen('hi <th', '<think>'), 3);
@@ -39,6 +44,9 @@ eq('stream: char-by-char', await stream('<think>no</think>yes'.split('')), 'yes'
 eq('stream: no think', await stream(['just', ' ', 'a reply']), 'just a reply');
 eq('stream: text then think', await stream(['before ', '<think>x</think>', 'after']), 'before after');
 eq('stream: leading newline trimmed', await stream(['<think>x</think>\n\nhi']), 'hi');
+// orphan </think> in the stream (opening never seen) — stripped, rest shown
+eq('stream: orphan close then answer', await stream(['</think>', 'Bitcoin is $64000.']), 'Bitcoin is $64000.');
+eq('stream: answer then stray close', await stream(['Bitcoin is $64000.', '</think>']), 'Bitcoin is $64000.');
 // real-world Qwen3 shape: <think> reasoning </think> blank newline actual answer
 eq('stream: qwen3 shape', await stream([
   '<think>', '\nLet me check. The user asked for a code.\n', '</think>', '\n\n', 'The gate code is ORANGE7.',

@@ -21,8 +21,9 @@ export function tagPrefixLen(buf: string, tag: string): number {
 /** Full-text strip for the non-streaming path. */
 export function stripThink(s: string): string {
   return s
-    .replace(/<think>[\s\S]*?<\/think>\s*/g, '') // complete block
-    .replace(/<think>[\s\S]*$/g, '')              // trailing unclosed (ran out of tokens)
+    .replace(/<think>[\s\S]*?<\/think>\s*/g, '') // complete <think>…</think> block
+    .replace(/<think>[\s\S]*$/g, '')              // trailing unclosed <think> (ran out of tokens)
+    .replace(/<\/think>\s*/g, '')                  // orphan </think> (opening was stripped during stream)
     .trimStart();
 }
 
@@ -58,9 +59,20 @@ export async function* filterThink(tokens: AsyncIterable<string>): AsyncGenerato
           inThink = true;
           progress = true;
         } else {
-          const hold = tagPrefixLen(buf, THINK_OPEN);
-          out += buf.slice(0, buf.length - hold);
-          buf = buf.slice(buf.length - hold);
+          // Orphan </think> with no opening (the opening was never emitted, e.g.
+          // model starts mid-think or emits a stray close). Strip it and keep going.
+          const orphan = buf.indexOf(THINK_CLOSE);
+          if (orphan !== -1) {
+            out += buf.slice(0, orphan);
+            buf = buf.slice(orphan + THINK_CLOSE.length);
+            progress = true;
+          } else {
+            const holdOpen = tagPrefixLen(buf, THINK_OPEN);
+            const holdClose = tagPrefixLen(buf, THINK_CLOSE);
+            const hold = Math.max(holdOpen, holdClose);
+            out += buf.slice(0, buf.length - hold);
+            buf = buf.slice(buf.length - hold);
+          }
         }
       }
     }
