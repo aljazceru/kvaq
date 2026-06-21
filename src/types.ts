@@ -14,6 +14,10 @@ export interface ToolCall {
   name: string;
   args: string;
   result: string;
+  /** Where the tool ran — so the UI can show "via Nostr" etc. */
+  source?: 'nostr' | 'http' | 'builtin';
+  /** Name of the MCP server that owns the tool, if remote. */
+  serverName?: string;
 }
 
 export interface Conversation {

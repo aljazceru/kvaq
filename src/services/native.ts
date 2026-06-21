@@ -230,6 +230,28 @@ export const Llama = {
     if (!embedModelId) return;
     await Q.ragIngest({ modelId: embedModelId, documents: docs, workspace } as any);
   },
+  async clearRagWorkspace(workspace = 'default'): Promise<void> {
+    try {
+      await Q.ragCloseWorkspace({ workspace, deleteOnClose: true } as any);
+      return;
+    } catch (closeErr: any) {
+      try {
+        await Q.ragDeleteWorkspace({ workspace } as any);
+      } catch (deleteErr: any) {
+        const msg = `${closeErr?.message ?? ''} ${deleteErr?.message ?? ''}`.toLowerCase();
+        if (msg.includes('not open') || msg.includes('not found')) return;
+        throw deleteErr ?? closeErr;
+      }
+    }
+  },
+  async rebuildRagWorkspace(docs: string[], workspace = 'default'): Promise<void> {
+    await this.clearRagWorkspace(workspace);
+    const nextDocs = docs.map(d => d.trim()).filter(Boolean);
+    if (nextDocs.length === 0) return;
+    if (!embedModelId) throw new Error('Embedding model is not loaded');
+    await Q.ragIngest({ modelId: embedModelId, documents: nextDocs, workspace } as any);
+    await Q.ragReindex({ workspace } as any).catch(() => {});
+  },
   async ragSearch(query: string, topK = 4, workspace = 'default'): Promise<string[]> {
     if (!embedModelId) return [];
     try {

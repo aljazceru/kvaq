@@ -200,7 +200,13 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'ADD_DOCUMENT':
       return { ...state, documents: [...state.documents, action.doc] };
     case 'REMOVE_DOCUMENT': {
-      return { ...state, documents: state.documents.filter(d => d.id !== action.id) };
+      return {
+        ...state,
+        documents: state.documents.filter(d => d.id !== action.id),
+        ragVectors: Object.fromEntries(
+          Object.entries(state.ragVectors).filter(([, value]) => value.docId !== action.id),
+        ),
+      };
     }
     case 'SET_DOCUMENTS':
       return { ...state, documents: action.documents };
@@ -374,6 +380,7 @@ interface AppContextValue {
   getEmbeddings: (text: string) => Promise<number[]>;
   freeEmbedModel: () => Promise<void>;
   addRAGDocument: (title: string, content: string, source?: 'paste' | 'file' | 'directory') => Promise<void>;
+  removeRAGDocument: (id: string) => Promise<void>;
   retrieveRAGContext: (query: string, k?: number) => Promise<string>;
   chunkText: (text: string, maxChars?: number, overlap?: number) => string[];
 }
@@ -389,6 +396,7 @@ export function useApp(): AppContextValue {
 // ─── Provider ─────────────────────────────────────────────────────────
 
 // emitter is DeviceEventEmitter (shared singleton) — imported above.
+const RAG_WORKSPACE = 'kvaq';
 
 /**
  * Fixed-size RAG chunker with sentence-aware breaks and overlap.
@@ -567,7 +575,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     // rough chunk count for the UI badge (QVAC does its own chunking)
     const approxChunks = chunkText(content).length;
-    try { await Llama?.ragIngest([content], 'kvaq'); }
+    try { await Llama?.ragIngest([content], RAG_WORKSPACE); }
     catch (e) { console.warn('ragIngest failed:', e); }
     const docId = `d_${uid()}`;
     const doc = {
@@ -583,13 +591,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'SET_RAG_VECTORS', vectors: { ...state.ragVectors, [docId]: { vector: [], text: title, docId, title } } });
   }
 
+  async function removeRAGDocument(id: string): Promise<void> {
+    const doc = state.documents.find(d => d.id === id);
+    if (!doc) return;
+
+    const remainingDocuments = state.documents.filter(d => d.id !== id);
+    if (remainingDocuments.length > 0 && !state.embedLoaded) {
+      const defaultEmbed = EMBED_CATALOG[0];
+      await loadEmbedModel(defaultEmbed.filename);
+    }
+
+    if (Llama?.rebuildRagWorkspace) {
+      await Llama.rebuildRagWorkspace(remainingDocuments.map(d => d.content), RAG_WORKSPACE);
+    }
+
+    const nextVectors = Object.fromEntries(
+      Object.entries(state.ragVectors).filter(([, value]: [string, any]) => value?.docId !== id),
+    );
+    dispatch({ type: 'SET_DOCUMENTS', documents: remainingDocuments });
+    dispatch({ type: 'SET_RAG_VECTORS', vectors: nextVectors });
+  }
+
   // Retrieve top-k chunks for a query via QVAC's native vector search.
   async function retrieveRAGContext(query: string, k = 5): Promise<string> {
     if (!state.embedLoaded) {
       const defaultEmbed = EMBED_CATALOG[0];
       await loadEmbedModel(defaultEmbed.filename);
     }
-    const chunks = await Llama?.ragSearch(query, k, 'kvaq');
+    const chunks = await Llama?.ragSearch(query, k, RAG_WORKSPACE);
     if (!chunks || chunks.length === 0) return '';
     const ctx = chunks.map((c: string) => `Source: ${c}`).join('\n\n');
     return `Additional context from the user's private documents (consider if relevant, but do not repeat these source blocks verbatim in your reply):\n${ctx}\n`;
@@ -912,7 +941,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     connectNostrServer, disconnectNostrServer,
     getToolPrompt, executeToolCalls,
     loadEmbedModel, getEmbeddings, freeEmbedModel,
-    addRAGDocument, retrieveRAGContext, chunkText,  // for RAG UI
+    addRAGDocument, removeRAGDocument, retrieveRAGContext, chunkText,  // for RAG UI
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

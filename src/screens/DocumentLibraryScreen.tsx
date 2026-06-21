@@ -14,7 +14,7 @@ import { styles as s } from '../theme';
 import { Llama } from '../services/native';
 
 export const DocumentLibraryScreen: React.FC = React.memo(() => {
-  const { state, dispatch, addRAGDocument } = useApp();
+  const { state, addRAGDocument, removeRAGDocument } = useApp();
   const c = getTheme(state.isDark);
   const [adding, setAdding] = useState(false);
   const [pasteVisible, setPasteVisible] = useState(false);
@@ -126,10 +126,15 @@ export const DocumentLibraryScreen: React.FC = React.memo(() => {
   async function removeDoc(id: string, title: string) {
     Alert.alert(`Delete ${title}?`, 'Remove from RAG index?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => {
-          dispatch({ type: 'REMOVE_DOCUMENT', id });
-          // vectors are cleaned? for MVP on next add or manual; simple clear if want
-          // better: filter vectors by docId in reducer, but for now re-add cleans on restart or implement filter
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+          setAdding(true);
+          try {
+            await removeRAGDocument(id);
+          } catch (e: any) {
+            Alert.alert('Delete failed', e?.message || String(e));
+          } finally {
+            setAdding(false);
+          }
         } },
     ]);
   }

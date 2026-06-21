@@ -169,10 +169,13 @@ export async function processToolCalls(
       const args = parseToolArgs(rc.argsRaw);
 
       let result: string;
+      let source: 'nostr' | 'http' | 'builtin' = 'builtin';
+      let serverName: string | undefined;
 
       // Check Nostr MCP first (more specific)
       const nostrServer = nostrToolMap.get(rc.name);
       if (nostrServer) {
+        source = 'nostr'; serverName = nostrServer.name;
         onToolStart?.(rc.name, 'nostr');
         try {
           result = await nostrMcpClient.callTool(nostrServer, rc.name, args);
@@ -183,6 +186,7 @@ export async function processToolCalls(
         // Then HTTP MCP
         const mcpServer = mcpToolMap.get(rc.name);
         if (mcpServer) {
+          source = 'http'; serverName = mcpServer.name;
           onToolStart?.(rc.name, 'http');
           try {
             result = await mcpClient.callTool(mcpServer, rc.name, args);
@@ -201,7 +205,7 @@ export async function processToolCalls(
         }
       }
 
-      toolCalls.push({ name: rc.name, args: rc.argsRaw, result });
+      toolCalls.push({ name: rc.name, args: rc.argsRaw, result, source, serverName });
     } catch { /* ignore malformed tool calls */ }
   }
 

@@ -66,6 +66,10 @@ export const ChatScreen: React.FC = React.memo(() => {
       const onToolStart = (name: string, kind: 'nostr' | 'http' | 'builtin') =>
         setToolStatus(toolStatusText(name, kind));
       let { cleaned, toolCalls } = await executeToolCalls(text, conv?.toolsEnabled ?? false, onToolStart);
+      // Remember the tools actually used (from the model's first response) so we
+      // can badge the final answer with them — the second pass just synthesizes
+      // prose and usually has no tool calls of its own.
+      const usedToolCalls = toolCalls;
 
       // If tools were used, do a *second generation pass* feeding the tool results back
       // so the model can synthesize a clean final answer. This way the visible output
@@ -88,14 +92,14 @@ export const ChatScreen: React.FC = React.memo(() => {
             const finalResponse = await (Llama as any).completeHistory(contHistory, 512);
             const { cleaned: finalCleaned } = await executeToolCalls(finalResponse, curConv?.toolsEnabled ?? false);
             cleaned = finalCleaned || finalResponse;  // use the synthesized answer
-            toolCalls = [];  // do not attach toolCalls to the final visible msg
           }
         } catch (contErr) {
           console.warn('Tool continuation failed, falling back to plan text', contErr);
           // fallback: keep the (now stripped) cleaned + note
           cleaned = cleaned || 'Tool used.';
-          toolCalls = [];
         }
+        // Attach the tools that were actually used (badge), regardless of 2nd-pass outcome.
+        toolCalls = usedToolCalls;
       }
 
       dispatch({
@@ -273,6 +277,7 @@ export const ChatScreen: React.FC = React.memo(() => {
         const onToolStart = (name: string, kind: 'nostr' | 'http' | 'builtin') =>
           setToolStatus(toolStatusText(name, kind));
         let { cleaned, toolCalls } = await executeToolCalls(response, conv?.toolsEnabled ?? false, onToolStart);
+        const usedToolCalls = toolCalls;
 
         if (toolCalls.length > 0) {
           // same continuation logic as streaming path for clean final answer
@@ -289,12 +294,11 @@ export const ChatScreen: React.FC = React.memo(() => {
             const finalResponse = await (Llama as any).completeHistory(contHistory, 512);
             const { cleaned: finalCleaned } = await executeToolCalls(finalResponse, curConv?.toolsEnabled ?? false);
             cleaned = finalCleaned || finalResponse;
-            toolCalls = [];
           } catch (contErr) {
             console.warn('Tool continuation (direct) failed', contErr);
             cleaned = cleaned || 'Tool used.';
-            toolCalls = [];
           }
+          toolCalls = usedToolCalls;
         }
 
         dispatch({
@@ -469,9 +473,29 @@ export const ChatScreen: React.FC = React.memo(() => {
                 <MarkdownText text={m.content} style={s.bubbleText} theme={c} />
               ) : null}
               {m.toolCalls && m.toolCalls.length > 0 && (
-                <Text style={{ fontSize: 11, color: c.mutedText, marginTop: 4, fontStyle: 'italic' }}>
-                  🔧 Used tool{m.toolCalls.length > 1 ? 's' : ''}: {m.toolCalls.map(tc => tc.name).join(', ')}
-                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {m.toolCalls.map((tc, i) => {
+                    const isNostr = tc.source === 'nostr';
+                    const isRemote = tc.source === 'nostr' || tc.source === 'http';
+                    const label = isNostr
+                      ? `🔗 ${tc.name} · Nostr MCP${tc.serverName ? ` (${tc.serverName})` : ''}`
+                      : isRemote
+                        ? `🔌 ${tc.name}${tc.serverName ? ` · ${tc.serverName}` : ''}`
+                        : `🛠 ${tc.name}`;
+                    return (
+                      <View key={i} style={{
+                        flexDirection: 'row', alignItems: 'center',
+                        backgroundColor: isNostr ? c.accent + '22' : c.surface,
+                        borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3,
+                        borderWidth: 1, borderColor: isNostr ? c.accent + '55' : c.border,
+                      }}>
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: isNostr ? c.accent : c.textSecondary }}>
+                          {label}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
               )}
             </View>
 
