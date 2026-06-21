@@ -175,7 +175,10 @@ export async function processToolCalls(
       // Check Nostr MCP first (more specific)
       const nostrServer = nostrToolMap.get(rc.name);
       if (nostrServer) {
-        source = 'nostr'; serverName = nostrServer.name;
+        source = 'nostr';
+        // Prefer the server's announced name (its real identity) over the user's local label.
+        const conn = nostrMcpClient.getConnection(nostrServer.id);
+        serverName = conn?.serverInfo?.name || nostrServer.name;
         onToolStart?.(rc.name, 'nostr');
         try {
           result = await nostrMcpClient.callTool(nostrServer, rc.name, args);

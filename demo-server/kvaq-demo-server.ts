@@ -7,7 +7,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
-const server = new McpServer({ name: 'kvaq-demo-server', version: '1.0.0' });
+const server = new McpServer({ name: 'Bitcoin Market Price', version: '1.0.0' });
 
 let priceCache: { usd: number; at: number } | null = null;
 async function btcPrice(): Promise<number> {

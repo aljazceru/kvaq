@@ -30,9 +30,9 @@ const gateway = new NostrMCPGateway({
     relayHandler,
     isAnnouncedServer: true,
     serverInfo: {
-      name: 'Kvaq Demo Server',
+      name: 'Bitcoin Market Price',
       website: 'https://qvac.tether.io',
-      about: 'Live Bitcoin price + Kvaq status — demo MCP tools for the product video.',
+      about: 'Live Bitcoin price in USD — demo MCP tool for the product video.',
     },
   },
 });
