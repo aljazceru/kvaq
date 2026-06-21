@@ -16,6 +16,15 @@ import { MODEL_CATALOG, EMBED_CATALOG, WHISPER_CATALOG, findModelByFilename } fr
 // tree-shake the AudioRecorder constructor away under Metro/Hermes).
 import { AudioModule as ExpoAudioModule, RecordingPresets, setAudioModeAsync, requestRecordingPermissionsAsync } from 'expo-audio';
 import { stripThink, filterThink } from './thinkFilter';
+import {
+  appendAuditEvent,
+  estimateTokens,
+  logAuditEvent,
+  makeAuditId,
+  promptFromHistory,
+  ratePerSecond,
+  serializeAuditError,
+} from './auditLog';
 
 // ─── shared registry of QVAC model-source constants (re-exported by the SDK) ───
 // The SDK exposes model constants (LLAMA_3_2_1B_INST_Q4_0, WHISPER_TINY_Q8_0, …)
@@ -33,6 +42,8 @@ let whisperModelId: string | null = null;
 
 // ─── in-flight request ids (for cancel) ───
 let streamRequestId: string | null = null;
+let streamAuditId: string | null = null;
+let streamStartedAt = 0;
 
 const emit = (event: string, payload?: any) => DeviceEventEmitter.emit(event, payload);
 
@@ -111,11 +122,34 @@ export const Llama = {
 
   async loadModel(pathOrFilename: string, onProgress?: (pct: number) => void): Promise<boolean> {
     const filename = pathOrFilename.split('/').pop() || pathOrFilename;
+    const startedAt = Date.now();
+    const auditId = makeAuditId('model_load');
+    const m = findModelByFilename(filename);
+    const isEmbed = !!EMBED_CATALOG.find(e => e.filename === filename);
+    const modelType = isEmbed ? 'embedding' : 'llm';
+    const qvacSrc = m?.qvacSrc ?? null;
+    logAuditEvent({
+      event: 'model_load_start',
+      auditId,
+      modelType,
+      filename,
+      qvacSrc,
+    });
     try {
-      const m = findModelByFilename(filename);
-      const isEmbed = !!EMBED_CATALOG.find(e => e.filename === filename);
       const src = m?.qvacSrc ? qvacModel(m.qvacSrc) : undefined;
-      if (!src) { console.warn('[kvaq] no QVAC source for', filename); return false; }
+      if (!src) {
+        logAuditEvent({
+          event: 'model_load_failed',
+          auditId,
+          modelType,
+          filename,
+          qvacSrc,
+          durationMs: Date.now() - startedAt,
+          error: { message: 'No QVAC source for model filename' },
+        });
+        console.warn('[kvaq] no QVAC source for', filename);
+        return false;
+      }
 
       const onP = (p: any) => {
         const pr = progressOf(p);
@@ -126,14 +160,41 @@ export const Llama = {
       if (isEmbed) {
         embedModelId = await Q.loadModel({ modelSrc: src, onProgress: onP });
         embedFilename = filename;
+        logAuditEvent({
+          event: 'model_load_complete',
+          auditId,
+          modelType,
+          filename,
+          qvacSrc,
+          modelId: embedModelId,
+          durationMs: Date.now() - startedAt,
+        });
         emit('downloadComplete', { filename, success: true });
         return true;
       }
       llmModelId = await Q.loadModel({ modelSrc: src, onProgress: onP });
       llmFilename = filename;
+      logAuditEvent({
+        event: 'model_load_complete',
+        auditId,
+        modelType,
+        filename,
+        qvacSrc,
+        modelId: llmModelId,
+        durationMs: Date.now() - startedAt,
+      });
       emit('downloadComplete', { filename, success: true });
       return true;
     } catch (e: any) {
+      logAuditEvent({
+        event: 'model_load_failed',
+        auditId,
+        modelType,
+        filename,
+        qvacSrc,
+        durationMs: Date.now() - startedAt,
+        error: serializeAuditError(e),
+      });
       console.warn('[kvaq] loadModel failed:', e?.message ?? e);
       emit('downloadComplete', { filename, success: false });
       return false;
@@ -143,24 +204,187 @@ export const Llama = {
   // QVAC applies the model's native chat template from history.
 
   async completeHistory(history: Msg[], maxTokens = 256): Promise<string> {
-    if (!llmModelId) return '';
-    const run = Q.completion({ modelId: llmModelId, history, stream: false, maxTokens } as any);
-    const text = ((await (run as any).text) ?? '') as string;
-    return stripThink(text);
+    const prompt = promptFromHistory(history);
+    if (!llmModelId) {
+      logAuditEvent({
+        event: 'inference_rejected',
+        mode: 'complete',
+        reason: 'no_model_loaded',
+        prompt,
+        promptTokens: estimateTokens(prompt),
+        maxTokens,
+      });
+      return '';
+    }
+    const auditId = makeAuditId('infer');
+    const startedAt = Date.now();
+    logAuditEvent({
+      event: 'inference_start',
+      auditId,
+      mode: 'complete',
+      modelType: 'llm',
+      modelId: llmModelId,
+      modelFilename: llmFilename,
+      prompt,
+      promptTokens: estimateTokens(prompt),
+      maxTokens,
+    });
+    let qvacRequestId: string | null = null;
+    try {
+      const run = Q.completion({ modelId: llmModelId, history, stream: false, maxTokens } as any);
+      qvacRequestId = (run as any).requestId ?? null;
+      const text = ((await (run as any).text) ?? '') as string;
+      const visibleText = stripThink(text);
+      const durationMs = Date.now() - startedAt;
+      const tokens = estimateTokens(visibleText);
+      logAuditEvent({
+        event: 'inference_complete',
+        auditId,
+        qvacRequestId,
+        mode: 'complete',
+        modelType: 'llm',
+        modelId: llmModelId,
+        modelFilename: llmFilename,
+        prompt,
+        promptTokens: estimateTokens(prompt),
+        tokens,
+        tokenCountSource: 'estimated_from_text',
+        outputChars: visibleText.length,
+        durationMs,
+        ttftMs: null,
+        ttftSource: 'not_available_non_streaming',
+        tokensPerSecond: ratePerSecond(tokens, durationMs),
+      });
+      return visibleText;
+    } catch (e: any) {
+      logAuditEvent({
+        event: 'inference_failed',
+        auditId,
+        qvacRequestId,
+        mode: 'complete',
+        modelType: 'llm',
+        modelId: llmModelId,
+        modelFilename: llmFilename,
+        prompt,
+        promptTokens: estimateTokens(prompt),
+        durationMs: Date.now() - startedAt,
+        ttftMs: null,
+        error: serializeAuditError(e),
+      });
+      throw e;
+    }
   },
 
   async streamHistory(history: Msg[], maxTokens = 256): Promise<void> {
-    if (!llmModelId) { emit('llamaStreamError', 'no model loaded'); return; }
+    const prompt = promptFromHistory(history);
+    if (!llmModelId) {
+      logAuditEvent({
+        event: 'inference_rejected',
+        mode: 'stream',
+        reason: 'no_model_loaded',
+        prompt,
+        promptTokens: estimateTokens(prompt),
+        maxTokens,
+      });
+      emit('llamaStreamError', 'no model loaded');
+      return;
+    }
+    const auditId = makeAuditId('infer');
+    const startedAt = Date.now();
+    let firstRawTokenAt: number | null = null;
+    let firstVisibleTokenAt: number | null = null;
+    let tokens = 0;
+    let rawTokens = 0;
+    let outputChars = 0;
+    let qvacRequestId: string | null = null;
+    logAuditEvent({
+      event: 'inference_start',
+      auditId,
+      mode: 'stream',
+      modelType: 'llm',
+      modelId: llmModelId,
+      modelFilename: llmFilename,
+      prompt,
+      promptTokens: estimateTokens(prompt),
+      maxTokens,
+    });
     try {
       const run = Q.completion({ modelId: llmModelId, history, stream: true, maxTokens } as any);
-      streamRequestId = run.requestId;
-      for await (const out of filterThink(run.tokenStream)) {
+      qvacRequestId = run.requestId ?? null;
+      streamRequestId = qvacRequestId;
+      streamAuditId = auditId;
+      streamStartedAt = startedAt;
+
+      async function* measuredTokenStream(source: AsyncIterable<string>) {
+        for await (const token of source) {
+          if (firstRawTokenAt === null) firstRawTokenAt = Date.now();
+          rawTokens += 1;
+          yield token;
+        }
+      }
+
+      for await (const out of filterThink(measuredTokenStream(run.tokenStream))) {
+        if (firstVisibleTokenAt === null) firstVisibleTokenAt = Date.now();
+        tokens += 1;
+        outputChars += out.length;
         emit('llamaToken', out);
       }
       streamRequestId = null;
+      streamAuditId = null;
+      streamStartedAt = 0;
+      const durationMs = Date.now() - startedAt;
+      const ttftMs = firstRawTokenAt === null ? null : firstRawTokenAt - startedAt;
+      const firstVisibleTokenMs = firstVisibleTokenAt === null ? null : firstVisibleTokenAt - startedAt;
+      const generationDurationMs = firstVisibleTokenAt === null ? durationMs : Date.now() - firstVisibleTokenAt;
+      await appendAuditEvent({
+        event: 'inference_complete',
+        auditId,
+        qvacRequestId,
+        mode: 'stream',
+        modelType: 'llm',
+        modelId: llmModelId,
+        modelFilename: llmFilename,
+        prompt,
+        promptTokens: estimateTokens(prompt),
+        tokens,
+        rawTokens,
+        tokenCountSource: 'visible_stream_chunks',
+        outputChars,
+        durationMs,
+        ttftMs,
+        ttftSource: 'first_raw_stream_chunk',
+        firstVisibleTokenMs,
+        tokensPerSecond: ratePerSecond(tokens, generationDurationMs),
+      });
       emit('llamaStreamDone', {});
     } catch (e: any) {
       streamRequestId = null;
+      streamAuditId = null;
+      streamStartedAt = 0;
+      const durationMs = Date.now() - startedAt;
+      const ttftMs = firstRawTokenAt === null ? null : firstRawTokenAt - startedAt;
+      const firstVisibleTokenMs = firstVisibleTokenAt === null ? null : firstVisibleTokenAt - startedAt;
+      await appendAuditEvent({
+        event: 'inference_failed',
+        auditId,
+        qvacRequestId,
+        mode: 'stream',
+        modelType: 'llm',
+        modelId: llmModelId,
+        modelFilename: llmFilename,
+        prompt,
+        promptTokens: estimateTokens(prompt),
+        tokens,
+        rawTokens,
+        tokenCountSource: 'visible_stream_chunks',
+        outputChars,
+        durationMs,
+        ttftMs,
+        ttftSource: 'first_raw_stream_chunk',
+        firstVisibleTokenMs,
+        tokensPerSecond: ratePerSecond(tokens, firstVisibleTokenAt === null ? durationMs : Date.now() - firstVisibleTokenAt),
+        error: serializeAuditError(e),
+      });
       emit('llamaStreamError', e?.message ?? String(e));
     }
   },
@@ -175,15 +399,55 @@ export const Llama = {
 
   async stopGeneration(): Promise<void> {
     if (streamRequestId) {
+      logAuditEvent({
+        event: 'inference_cancel_requested',
+        auditId: streamAuditId,
+        qvacRequestId: streamRequestId,
+        durationMs: streamStartedAt ? Date.now() - streamStartedAt : null,
+      });
       await Q.cancel({ requestId: streamRequestId }).catch(() => {});
       streamRequestId = null;
+      streamAuditId = null;
+      streamStartedAt = 0;
     }
   },
 
   async free(): Promise<void> {
     if (llmModelId) {
-      await Q.unloadModel({ modelId: llmModelId }).catch(() => {});
-      llmModelId = null; llmFilename = '';
+      const modelId = llmModelId;
+      const filename = llmFilename;
+      const auditId = makeAuditId('model_unload');
+      const startedAt = Date.now();
+      logAuditEvent({
+        event: 'model_unload_start',
+        auditId,
+        modelType: 'llm',
+        modelId,
+        filename,
+      });
+      try {
+        await Q.unloadModel({ modelId });
+        logAuditEvent({
+          event: 'model_unload_complete',
+          auditId,
+          modelType: 'llm',
+          modelId,
+          filename,
+          durationMs: Date.now() - startedAt,
+        });
+      } catch (e: any) {
+        logAuditEvent({
+          event: 'model_unload_failed',
+          auditId,
+          modelType: 'llm',
+          modelId,
+          filename,
+          durationMs: Date.now() - startedAt,
+          error: serializeAuditError(e),
+        });
+      } finally {
+        llmModelId = null; llmFilename = '';
+      }
     }
   },
 
@@ -222,8 +486,40 @@ export const Llama = {
   },
   async freeEmbedModel(): Promise<void> {
     if (embedModelId) {
-      await Q.unloadModel({ modelId: embedModelId }).catch(() => {});
-      embedModelId = null; embedFilename = '';
+      const modelId = embedModelId;
+      const filename = embedFilename;
+      const auditId = makeAuditId('model_unload');
+      const startedAt = Date.now();
+      logAuditEvent({
+        event: 'model_unload_start',
+        auditId,
+        modelType: 'embedding',
+        modelId,
+        filename,
+      });
+      try {
+        await Q.unloadModel({ modelId });
+        logAuditEvent({
+          event: 'model_unload_complete',
+          auditId,
+          modelType: 'embedding',
+          modelId,
+          filename,
+          durationMs: Date.now() - startedAt,
+        });
+      } catch (e: any) {
+        logAuditEvent({
+          event: 'model_unload_failed',
+          auditId,
+          modelType: 'embedding',
+          modelId,
+          filename,
+          durationMs: Date.now() - startedAt,
+          error: serializeAuditError(e),
+        });
+      } finally {
+        embedModelId = null; embedFilename = '';
+      }
     }
   },
   async ragIngest(docs: string[], workspace = 'default'): Promise<void> {
@@ -264,7 +560,7 @@ export const Llama = {
     } catch (e) { console.warn('[kvaq] ragSearch:', e); return []; }
   },
 
-  // ── SAF / documents: RN-native (QVAC has no API). Phase 4 follow-up. ──
+  // ── SAF / documents: RN-native (QVAC has no document picker API). ──
   async pickDocument(): Promise<{ uri: string; name: string } | null> {
     try {
       const r = await (await import('expo-document-picker')).getDocumentAsync({ copyToCacheDirectory: true, type: ['text/plain', 'text/markdown', 'application/pdf'] });
@@ -276,7 +572,7 @@ export const Llama = {
   async pickDirectory(): Promise<{ uri: string; name: string } | null> { return null; },
   async listSafDirectory(): Promise<any[]> { return []; },
   async extractTextFromDocument(uri: string): Promise<string> {
-    // plain text/md only for now (PDF extraction is a Phase 4 task).
+    // Plain text/Markdown only; PDF/EPUB extraction is documented as unsupported.
     try {
       const { Paths, File } = await import('expo-file-system');
       const path = uri.startsWith('file://') ? uri.replace('file://', '') : uri;
@@ -318,16 +614,89 @@ async function ensureAudioPerms(): Promise<boolean> {
 
 export const Whisper = {
   async loadModel(filename: string): Promise<boolean> {
+    const startedAt = Date.now();
+    const auditId = makeAuditId('model_load');
+    const w = WHISPER_CATALOG.find(x => x.filename === filename);
+    const qvacSrc = w?.qvacSrc ?? null;
+    logAuditEvent({
+      event: 'model_load_start',
+      auditId,
+      modelType: 'whisper',
+      filename,
+      qvacSrc,
+    });
     try {
-      const w = WHISPER_CATALOG.find(x => x.filename === filename);
       const src = w?.qvacSrc ? qvacModel(w.qvacSrc) : undefined;
-      if (!src) return false;
+      if (!src) {
+        logAuditEvent({
+          event: 'model_load_failed',
+          auditId,
+          modelType: 'whisper',
+          filename,
+          qvacSrc,
+          durationMs: Date.now() - startedAt,
+          error: { message: 'No QVAC source for Whisper model filename' },
+        });
+        return false;
+      }
       whisperModelId = await Q.loadModel({ modelSrc: src });
+      logAuditEvent({
+        event: 'model_load_complete',
+        auditId,
+        modelType: 'whisper',
+        filename,
+        qvacSrc,
+        modelId: whisperModelId,
+        durationMs: Date.now() - startedAt,
+      });
       return true;
-    } catch (e: any) { console.warn('[kvaq] whisper load:', e?.message); return false; }
+    } catch (e: any) {
+      logAuditEvent({
+        event: 'model_load_failed',
+        auditId,
+        modelType: 'whisper',
+        filename,
+        qvacSrc,
+        durationMs: Date.now() - startedAt,
+        error: serializeAuditError(e),
+      });
+      console.warn('[kvaq] whisper load:', e?.message);
+      return false;
+    }
   },
   async free(): Promise<void> {
-    if (whisperModelId) { await Q.unloadModel({ modelId: whisperModelId }).catch(() => {}); whisperModelId = null; }
+    if (whisperModelId) {
+      const modelId = whisperModelId;
+      const auditId = makeAuditId('model_unload');
+      const startedAt = Date.now();
+      logAuditEvent({
+        event: 'model_unload_start',
+        auditId,
+        modelType: 'whisper',
+        modelId,
+      });
+      try {
+        await Q.unloadModel({ modelId });
+        logAuditEvent({
+          event: 'model_unload_complete',
+          auditId,
+          modelType: 'whisper',
+          modelId,
+          durationMs: Date.now() - startedAt,
+        });
+      } catch (e: any) {
+        logAuditEvent({
+          event: 'model_unload_failed',
+          auditId,
+          modelType: 'whisper',
+          modelId,
+          durationMs: Date.now() - startedAt,
+          error: serializeAuditError(e),
+        });
+      } finally {
+        whisperModelId = null;
+      }
+    }
   },
   async transcribeFile(uri: string): Promise<string> {
     if (!whisperModelId) return '';

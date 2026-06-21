@@ -65,7 +65,7 @@ export interface DownloadProgress {
   total: number;
 }
 
-export type Screen = 'conversations' | 'chat' | 'settings' | 'model_picker' | 'documents' | 'memories' | 'lock';
+export type Screen = 'conversations' | 'chat' | 'settings' | 'model_picker' | 'documents' | 'memories';
 
 // ─── MCP (HTTP/SSE) ────────────────────────────────────────────────
 

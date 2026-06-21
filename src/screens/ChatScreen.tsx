@@ -18,9 +18,19 @@ import { SYSTEM_PROMPT_DEFAULT, EMBED_CATALOG } from '../services/constants';
 import { buildPrompt } from '../services/templates';
 import { Llama, Speech, Whisper } from '../services/native';
 import { uid } from '../services/helpers';
+import type { ToolCall } from '../types';
 
 // Shared singleton bus (matches the one native.ts emits on).
 const emitter = DeviceEventEmitter;
+const CHAT_MAX_TOKENS = 128;
+
+function fallbackToolAnswer(toolCalls: ToolCall[]): string {
+  const bitcoinPrice = toolCalls.find(tc => tc.name === 'bitcoin_price' && tc.result);
+  if (bitcoinPrice) return `Bitcoin is currently trading at ${String(bitcoinPrice.result).trim()}.`;
+
+  const firstResult = toolCalls.find(tc => tc.result)?.result;
+  return firstResult ? String(firstResult).trim() : 'Tool used.';
+}
 
 export const ChatScreen: React.FC = React.memo(() => {
   const { state, dispatch, executeToolCalls, getToolPrompt, forkConversation, exportConversation, retrieveRAGContext, loadEmbedModel } = useApp();
@@ -89,9 +99,9 @@ export const ChatScreen: React.FC = React.memo(() => {
         const contHistory = continuationMsgs.map(m => ({ role: m.role, content: m.content }));
         try {
           if (Llama && (Llama as any).completeHistory) {
-            const finalResponse = await (Llama as any).completeHistory(contHistory, 512);
+            const finalResponse = await (Llama as any).completeHistory(contHistory, CHAT_MAX_TOKENS);
             const { cleaned: finalCleaned } = await executeToolCalls(finalResponse, curConv?.toolsEnabled ?? false);
-            cleaned = finalCleaned || finalResponse;  // use the synthesized answer
+            cleaned = finalCleaned || finalResponse || fallbackToolAnswer(usedToolCalls);  // use the synthesized answer
           }
         } catch (contErr) {
           console.warn('Tool continuation failed, falling back to plan text', contErr);
@@ -137,6 +147,16 @@ export const ChatScreen: React.FC = React.memo(() => {
 
     const errorSub = emitter.addListener('llamaStreamError', (err: string) => {
       console.warn('Stream error', err);
+      if (state.activeConvId) {
+        dispatch({
+          type: 'ADD_MESSAGE',
+          convId: state.activeConvId,
+          message: { id: `m_${uid()}`, role: 'assistant', content: err, isError: true },
+        });
+      }
+      setStreamingText('');
+      setToolStatus('');
+      setLoading(false);
     });
 
     // Whisper STT
@@ -271,9 +291,9 @@ export const ChatScreen: React.FC = React.memo(() => {
       const history = allMsgs.map(m => ({ role: m.role, content: m.content }));
 
       if (Llama && (Llama as any).streamHistory) {
-        await (Llama as any).streamHistory(history, 512);
+        await (Llama as any).streamHistory(history, CHAT_MAX_TOKENS);
       } else if (Llama) {
-        let response = await Llama.complete(text, 512);
+        let response = await Llama.complete(text, CHAT_MAX_TOKENS);
         const onToolStart = (name: string, kind: 'nostr' | 'http' | 'builtin') =>
           setToolStatus(toolStatusText(name, kind));
         let { cleaned, toolCalls } = await executeToolCalls(response, conv?.toolsEnabled ?? false, onToolStart);
@@ -291,9 +311,9 @@ export const ChatScreen: React.FC = React.memo(() => {
           ];
           const contHistory = continuationMsgs.map(m => ({ role: m.role, content: m.content }));
           try {
-            const finalResponse = await (Llama as any).completeHistory(contHistory, 512);
+            const finalResponse = await (Llama as any).completeHistory(contHistory, CHAT_MAX_TOKENS);
             const { cleaned: finalCleaned } = await executeToolCalls(finalResponse, curConv?.toolsEnabled ?? false);
-            cleaned = finalCleaned || finalResponse;
+            cleaned = finalCleaned || finalResponse || fallbackToolAnswer(usedToolCalls);
           } catch (contErr) {
             console.warn('Tool continuation (direct) failed', contErr);
             cleaned = cleaned || 'Tool used.';
@@ -391,17 +411,21 @@ export const ChatScreen: React.FC = React.memo(() => {
           </TouchableOpacity>
           <TouchableOpacity style={s.menuItem} onPress={async () => {
             const newVal = ! (conv.ragEnabled ?? false);
-            dispatch({ type: 'UPDATE_CONV', id: conv.id, patch: { ragEnabled: newVal } });
             dispatch({ type: 'SET_SHOW_CONV_MENU', show: false });
             if (newVal) {
               if (!state.embedLoaded && loadEmbedModel) {
                 const defaultEmbed = EMBED_CATALOG[0];
-                await loadEmbedModel(defaultEmbed.filename);
+                const ok = await loadEmbedModel(defaultEmbed.filename);
+                if (!ok) {
+                  Alert.alert('RAG unavailable', 'The embedding model could not be loaded. Open Settings and load the embedding model before enabling RAG.');
+                  return;
+                }
               }
               if (state.documents.length === 0) {
                 Alert.alert('No documents', 'Add some in Settings → Document Library first for RAG to help.');
               }
             }
+            dispatch({ type: 'UPDATE_CONV', id: conv.id, patch: { ragEnabled: newVal } });
           }}>
             <Text style={{ color: c.textPrimary, fontSize: 14 }}>RAG { (conv.ragEnabled ?? false) ? 'ON' : 'OFF' }</Text>
           </TouchableOpacity>

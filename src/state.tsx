@@ -57,16 +57,16 @@ export interface AppState {
   // On-device embeddings for full RAG (loaded independently of LLM)
   embedLoaded: boolean;
   embedModelId: string;
-  // RAG documents (full local RAG support: paste, file, future dir)
+  // RAG documents (paste and file ingest; directory ingest is reserved)
   documents: Array<{
     id: string;
     title: string;
-    content: string;  // full text for MVP (or chunks meta)
+    content: string;
     chunks: number;
     source: 'paste' | 'file' | 'directory';
     addedAt: number;
   }>;
-  // MVP RAG vector store: chunk vectors for cosine similarity retrieval (persisted)
+  // Persisted RAG metadata used by the document library UI.
   ragVectors: Record<string, { vector: number[]; text: string; docId: string; title: string }>;
 }
 
@@ -468,7 +468,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveNostrMCPServers(state.nostrServers);
   }, [state.nostrServers]);
 
-  // RAG docs/vectors persist (MVP)
+  // Persist RAG document metadata.
   const docsInit = useRef(false);
   useEffect(() => {
     if (!docsInit.current) { docsInit.current = true; return; }
@@ -514,12 +514,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } catch (e) {
-      console.warn('native loadEmbed error (demo fallback)', e);
+      console.warn('native loadEmbed error', e);
     }
-    // Demo fallback: mark loaded so RAG UI/flows work without native .so rebuild or model file.
-    // Real usage: rebuild jni lib with embed symbols + push a llama embed GGUF.
-    dispatch({ type: 'SET_EMBED_LOADED', loaded: true, modelId: filename });
-    return true;
+    dispatch({ type: 'SET_EMBED_LOADED', loaded: false, modelId: '' });
+    return false;
   }
 
   async function getEmbeddings(text: string): Promise<number[]> {
@@ -529,20 +527,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(arr) && arr.length > 0) return arr;
       }
     } catch (e) {
-      console.warn('native getEmbeddings error (using mock for test)', e);
+      console.warn('native getEmbeddings error', e);
     }
-    // MVP mock embed: deterministic 384-dim pseudo vector from text (for UI/flow test without real embed model/.so update)
-    // Real: use llama.cpp embed or @qvac/embed when native rebuilt or dep added.
-    const dim = 384;
-    const v = new Array(dim).fill(0);
-    let h = 0;
-    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
-    for (let i = 0; i < dim; i++) {
-      v[i] = ((h >>> (i % 32)) & 1 ? 0.1 : -0.1) + Math.sin(i + h) * 0.01;
-    }
-    // normalize rough
-    let norm = Math.sqrt(v.reduce((s, x) => s + x*x, 0)) || 1;
-    return v.map(x => x / norm);
+    return [];
   }
 
   async function freeEmbedModel(): Promise<void> {
@@ -554,29 +541,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // Cosine similarity
-  function cosineSim(a: number[], b: number[]): number {
-    let dot = 0, na = 0, nb = 0;
-    const len = Math.min(a.length, b.length);
-    for (let i = 0; i < len; i++) {
-      dot += a[i] * b[i];
-      na += a[i] * a[i];
-      nb += b[i] * b[i];
-    }
-    return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-9);
-  }
-
   // Add document: delegate chunking + embedding to QVAC's native RAG
   // (workspace 'kvaq'). Doc metadata is tracked in app state for the UI.
   async function addRAGDocument(title: string, content: string, source: 'paste' | 'file' | 'directory' = 'paste') {
     if (!state.embedLoaded) {
       const defaultEmbed = EMBED_CATALOG[0];
-      await loadEmbedModel(defaultEmbed.filename);
+      const ok = await loadEmbedModel(defaultEmbed.filename);
+      if (!ok) throw new Error('Embedding model failed to load');
     }
     // rough chunk count for the UI badge (QVAC does its own chunking)
     const approxChunks = chunkText(content).length;
-    try { await Llama?.ragIngest([content], RAG_WORKSPACE); }
-    catch (e) { console.warn('ragIngest failed:', e); }
+    await Llama?.ragIngest([content], RAG_WORKSPACE);
     const docId = `d_${uid()}`;
     const doc = {
       id: docId,
@@ -587,7 +562,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addedAt: Date.now(),
     };
     dispatch({ type: 'ADD_DOCUMENT', doc });
-    // keep a placeholder in ragVectors so the UI's "docs loaded" count works
+    // Keep lightweight metadata so the document library count survives restart.
     dispatch({ type: 'SET_RAG_VECTORS', vectors: { ...state.ragVectors, [docId]: { vector: [], text: title, docId, title } } });
   }
 
@@ -598,7 +573,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const remainingDocuments = state.documents.filter(d => d.id !== id);
     if (remainingDocuments.length > 0 && !state.embedLoaded) {
       const defaultEmbed = EMBED_CATALOG[0];
-      await loadEmbedModel(defaultEmbed.filename);
+      const ok = await loadEmbedModel(defaultEmbed.filename);
+      if (!ok) throw new Error('Embedding model failed to load');
     }
 
     if (Llama?.rebuildRagWorkspace) {
@@ -616,7 +592,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   async function retrieveRAGContext(query: string, k = 5): Promise<string> {
     if (!state.embedLoaded) {
       const defaultEmbed = EMBED_CATALOG[0];
-      await loadEmbedModel(defaultEmbed.filename);
+      const ok = await loadEmbedModel(defaultEmbed.filename);
+      if (!ok) return '';
     }
     const chunks = await Llama?.ragSearch(query, k, RAG_WORKSPACE);
     if (!chunks || chunks.length === 0) return '';

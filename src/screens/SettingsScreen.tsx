@@ -2,7 +2,7 @@
  * Kvaq — Settings Screen
  */
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, Alert, ActivityIndicator, TextInput, Switch } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Alert, ActivityIndicator, TextInput, Switch, Clipboard } from 'react-native';
 import { useApp } from '../state';
 import { getTheme } from '../theme';
 import { styles as s } from '../theme';
@@ -12,6 +12,7 @@ import type { MCPServerConfig } from '../types';
 import type { NostrMCPServerConfig } from '../services/nostr-mcp';
 import { discoverServers, type DiscoveredServer } from '../services/nostr-mcp';
 import { uid } from '../services/helpers';
+import { clearAuditLog, getAuditLogText, getAuditLogUri } from '../services/auditLog';
 
 export const SettingsScreen: React.FC = React.memo(() => {
   const { state, dispatch, modelPath, unloadModel, connectMCPServer, disconnectMCPServer, connectNostrServer, disconnectNostrServer, loadEmbedModel, freeEmbedModel } = useApp();
@@ -29,6 +30,37 @@ export const SettingsScreen: React.FC = React.memo(() => {
   // Server discovery
   const [discovering, setDiscovering] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredServer[]>([]);
+  const [auditBusy, setAuditBusy] = useState(false);
+
+  async function copyAuditLog() {
+    setAuditBusy(true);
+    try {
+      const text = await getAuditLogText();
+      const lines = text.trim() ? text.trim().split('\n').length : 0;
+      if (!lines) {
+        Alert.alert('Audit Log Empty', 'Load a model or send a message first.');
+        return;
+      }
+      Clipboard.setString(text);
+      Alert.alert('Audit Log Copied', `${lines} JSONL event${lines === 1 ? '' : 's'} copied.`);
+    } catch (e: any) {
+      Alert.alert('Audit Log Error', e?.message || String(e));
+    } finally {
+      setAuditBusy(false);
+    }
+  }
+
+  async function resetAuditLog() {
+    setAuditBusy(true);
+    try {
+      await clearAuditLog();
+      Alert.alert('Audit Log Cleared', 'The local audit log is empty.');
+    } catch (e: any) {
+      Alert.alert('Audit Log Error', e?.message || String(e));
+    } finally {
+      setAuditBusy(false);
+    }
+  }
 
   return (
     <ScrollView style={s.flex} contentContainerStyle={s.settingsContent}>
@@ -59,16 +91,42 @@ export const SettingsScreen: React.FC = React.memo(() => {
         </View>
       </View>
 
+      {/* Audit Log */}
+      <Text style={[s.sectionTitle, { color: c.textSecondary }]}>Audit Log</Text>
+      <View style={[s.deviceCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+        <Text style={{ color: c.textPrimary, fontSize: 14, fontWeight: '600' }}>Structured JSONL</Text>
+        <Text style={{ color: c.textSecondary, fontSize: 11, marginTop: 2, fontFamily: 'monospace' }} numberOfLines={1}>
+          {getAuditLogUri()}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          <TouchableOpacity
+            disabled={auditBusy}
+            onPress={copyAuditLog}
+            style={{ flex: 1, backgroundColor: c.accent, borderRadius: 8, paddingVertical: 8, alignItems: 'center', opacity: auditBusy ? 0.6 : 1 }}
+          >
+            {auditBusy ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>Copy JSONL</Text>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            disabled={auditBusy}
+            onPress={() => Alert.alert('Clear Audit Log?', 'Remove all local audit events?', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Clear', style: 'destructive', onPress: resetAuditLog },
+            ])}
+            style={{ flex: 1, backgroundColor: c.destructive, borderRadius: 8, paddingVertical: 8, alignItems: 'center', opacity: auditBusy ? 0.6 : 1 }}
+          >
+            <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>Clear</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       {/* RAG / Documents (full local RAG) */}
       <TouchableOpacity onPress={() => dispatch({ type: 'SET_SCREEN', screen: 'documents' })} style={[s.modelStatusCard, { backgroundColor: c.surface, borderColor: c.accent, marginVertical: 8 }]}>
         <Text style={{ color: c.textPrimary, fontWeight: '600' }}>📄 Document Library (RAG)</Text>
         <Text style={{ color: c.textSecondary, fontSize: 12 }}>Ingest text/PDFs, semantic search in chat. {state.documents.length} docs loaded.</Text>
-      </TouchableOpacity>
-
-      {/* Security demo (full: PIN, duress, onboarding) */}
-      <TouchableOpacity onPress={() => dispatch({ type: 'SET_SCREEN', screen: 'lock' })} style={[s.modelStatusCard, { backgroundColor: c.surface, borderColor: c.destructive, marginVertical: 8 }]}>
-        <Text style={{ color: c.textPrimary, fontWeight: '600' }}>🔒 Lock / Security (demo)</Text>
-        <Text style={{ color: c.textSecondary, fontSize: 12 }}>PIN 1234 / duress 0000 (wipes docs). Full in roadmap Phase 5-6.</Text>
       </TouchableOpacity>
 
       {/* STT */}

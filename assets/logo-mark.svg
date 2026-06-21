@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">Kvaq mark</title>
+  <desc id="desc">Square Kvaq logo mark for app icons and social avatars.</desc>
+  <rect width="512" height="512" rx="112" fill="#090D12"/>
+  <rect x="150" y="78" width="176" height="304" rx="44" fill="#111923" stroke="#263746" stroke-width="10"/>
+  <rect x="203" y="101" width="70" height="8" rx="4" fill="#263746"/>
+  <rect x="171" y="125" width="134" height="214" rx="28" fill="#0D141C"/>
+
+  <circle cx="238" cy="232" r="62" fill="#102733" stroke="#26D9E6" stroke-width="9"/>
+  <circle cx="238" cy="232" r="18" fill="#26D9E6"/>
+  <circle cx="193" cy="198" r="11" fill="#26D9E6"/>
+  <circle cx="284" cy="198" r="11" fill="#26D9E6"/>
+  <circle cx="193" cy="266" r="11" fill="#26D9E6"/>
+  <circle cx="284" cy="266" r="11" fill="#26D9E6"/>
+  <path d="M204 205L226 223M272 205L250 223M204 259L226 241M272 259L250 241" stroke="#6EF8FF" stroke-width="8" stroke-linecap="round"/>
+
+  <path d="M308 166C344 193 365 232 365 276" stroke="#FFB84D" stroke-width="12" stroke-linecap="round"/>
+  <path d="M336 132C389 174 420 226 420 288" stroke="#FFB84D" stroke-width="12" stroke-linecap="round" opacity="0.68"/>
+  <path d="M273 318L239 390H289L265 434L344 346H297L327 318H273Z" fill="#FFB84D"/>
+</svg>
