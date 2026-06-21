@@ -43,7 +43,7 @@ process.on('SIGTERM', async () => { await gateway.stop(); process.exit(0); });
 await gateway.start();
 const pk = await signer.getPublicKey();
 console.error('\n========================================');
-console.error('Kvaq Demo Gateway is UP');
+console.error('Bitcoin Market Price gateway is UP');
 console.error('Server pubkey (add this in the app):');
 console.error('  ' + pk);
 console.error('Relays: ' + RELAYS.join(', '));
