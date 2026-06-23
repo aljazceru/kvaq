@@ -1,17 +1,17 @@
 # Kvaq — Product Showcase (scene clips for post-production)
 
-Three **clean, caption-free** screen captures from the Pixel 9a — portrait
-1080×2424 @ 30fps. Drop the phone video center-stage in a 16:9 (YouTube) canvas
-and add your titles / voiceover on the sides. Nothing is burned into the video.
+Historical post-production notes for three clean, caption-free Pixel 9a screen
+captures. The generated `.mp4` files are intentionally ignored and are not part
+of the source release.
 
 | Clip | File | Dur | What it shows |
 |---|---|---|---|
 | **Scene 1** | `scene1-on-device-llm.mp4` | 30s | Fresh chat → "Write a haiku about privacy" → on-device **Llama 3.2 1B** answers. Fully local. The empty-chat tagline "All inference runs on your device. Nothing leaves this phone." is visible. |
 | **Scene 2** | `scene2-nostr-mcp.mp4` | 11s | Settings → **Nostr MCP Servers (ContextVM)**. Slow scroll revealing the "end-to-end encrypted via NIP-44" subtitle and a connected server (`KvaqDemo`, 2 tools). |
-| **Scene 3** | `scene3-bitcoin-tool.mp4` | 32s | The hero. "What is the current price of Bitcoin?" → on-device **Qwen3 4B** calls the `bitcoin_price` tool over Nostr → answers **"Bitcoin is currently trading at $64,113 USD."** Dead "thinking" air is cut (send → answer). |
+| **Scene 3** | `scene3-bitcoin-tool.mp4` | 43s | The hero. "What is the current price of Bitcoin?" → on-device **Qwen3 4B** calls the `bitcoin_price` tool over Nostr → answers **"The current price of Bitcoin is $63,995 USD."** Badge shows `bitcoin_price · Nostr MCP (Bitcoin Market Price)`. Dead "thinking" air is cut (send → answer). |
 
-`raw-scene{1,2,3}.mp4` are the unedited full-length captures (scene 3 raw is
-~200s; the delivered clip trims the middle).
+The unedited full-length captures are local artifacts, not repository source
+files.
 
 ## Suggested side titles (you add these around the video)
 
@@ -33,6 +33,7 @@ and add your titles / voiceover on the sides. Nothing is burned into the video.
 - **Scene 3 has a hard cut** in the middle (send → answer) where ~180s of
   on-device "thinking" was removed. Drop a "working…" / spinner / brand beat
   across the cut if you want it seamless.
-- The Nostr server in Scene 3 is a self-hosted Kvaq Demo gateway
-  (`demo-server/`) returning real live CoinGecko data — public ContextVM
-  servers were too flaky to record against.
+- Scene 3 used a ContextVM-compatible Bitcoin price demo server named
+  "Bitcoin Market Price". The public server announcement for the provided
+  pubkey was visible during recording, but MCP `initialize` timed out across
+  the relays tested, so this retake used the verified temporary demo gateway.

@@ -22,7 +22,6 @@ import { ChatScreen } from './src/screens/ChatScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { ModelPickerScreen } from './src/screens/ModelPickerScreen';
 import { DocumentLibraryScreen } from './src/screens/DocumentLibraryScreen';
-import { LockScreen } from './src/screens/LockScreen';
 
 function AppInner() {
   const { state, dispatch, newConversation } = useApp();
@@ -129,8 +128,6 @@ function AppInner() {
         <ModelPickerScreen />
       ) : state.screen === 'documents' ? (
         <DocumentLibraryScreen />
-      ) : state.screen === 'lock' ? (
-        <LockScreen />
       ) : (
         <ConversationListScreen />
       )}

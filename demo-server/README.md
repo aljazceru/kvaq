@@ -1,62 +1,41 @@
-# Kvaq Demo MCP Server (Nostr)
+# Kvaq Demo MCP Server
 
-A self-hosted ContextVM MCP server for reliable product demos — exposes two
-fast tools over Nostr (gift-wrap + NIP-44) so the on-device model can call them:
+This optional demo exposes two MCP tools over stdio:
 
-- **`bitcoin_price()`** — live BTC/USD from CoinGecko (60s cache)
-- **`kvaq_status()`** — deterministic build/community stats
+- `bitcoin_price()` fetches live BTC/USD from CoinGecko with a short cache.
+- `kvaq_status()` returns deterministic Kvaq demo status data.
 
-Why this exists: the public ContextVM ecosystem (SkateSpots, Earthly, WaveFunc…)
-is mostly cold-starting/offline at any given moment. For a demo video you want a
-server that is **always up and fast**, which means running your own.
+The server is useful for local tool-calling tests and for demos where you want
+fast, predictable tools.
 
-## Run it
+## Run
 
-From the `contextvm-sdk` checkout (it needs the SDK + bun):
+Install project dependencies first:
 
 ```bash
-cd /path/to/contextvm-sdk
-# generate a fixed key once (reused across runs so the pubkey is stable)
-bun -e "const {generateSecretKey}=require('nostr-tools');\
- const sk=generateSecretKey();\
- require('fs').writeFileSync('demo/.gateway-key',\
- Array.from(sk,x=>x.toString(16).padStart(2,'0')).join(''))"
-
-GATEWAY_PRIVATE_KEY=$(cat demo/.gateway-key) bun demo/kvaq-demo-gateway.ts
-# → prints "Kvaq Demo Gateway is UP" + the server pubkey
+npm install
 ```
 
-The pubkey is also written to `demo/.gateway-pubkey`. Keep the gateway running
-in the background for the demo.
-
-## Add it in the app
-
-Settings → Nostr MCP Servers → enter name + the gateway pubkey + relay
-`wss://relay.damus.io` → Add & Connect. It connects in ~4s and lists
-`bitcoin_price, kvaq_status`.
-
-## Connect from a host client (test)
+Then run the stdio server with Bun:
 
 ```bash
-cd kvaq/app
-PK=$(cat ../../contextvm-sdk/demo/.gateway-pubkey)
-node -e "
-import { nostrMcpClient } from './src/services/nostr-mcp.ts';
-const S={id:'v',name:'Kvaq Demo',serverPubkey:'$PK',relayUrls:['wss://relay.damus.io','wss://nos.lol'],enabled:false};
-const c=await nostrMcpClient.connect(S);
-console.log('tools:',c.tools.map(t=>t.name).join(','));
-console.log('price:',await nostrMcpClient.callTool(S,'bitcoin_price',{}));
-nostrMcpClient.disconnect(S.id); process.exit(0);
-" --input-type=module
+npm run demo:mcp
 ```
+
+## Expose Over Nostr
+
+This repository does not include a Nostr gateway implementation. To expose this
+stdio server over Nostr, run a ContextVM-compatible gateway in the gateway
+project and point its stdio command at:
+
+```bash
+bun /path/to/kvaq/demo-server/kvaq-demo-server.ts
+```
+
+Use the gateway's generated server public key and relay list in Kvaq:
+
+Settings -> Nostr MCP Servers -> Add & Connect.
 
 ## Files
-- `kvaq-demo-server.ts` — stdio MCP tool server (the actual tools)
-- `kvaq-demo-gateway.ts` — bridges the stdio server to Nostr via `NostrMCPGateway`
 
-## Known limitation
-The on-device Qwen 4B/600M does not *reliably* self-emit the `[TOOL: name]`
-format for natural questions ("what's the price of bitcoin?"). It works with an
-explicit instruction ("use the bitcoin_price tool to…"). Improving the tool
-prompt or adding native MCP tool-calling in the QVAC completion path would make
-auto-invocation reliable.
+- `kvaq-demo-server.ts` is the stdio MCP tool server.

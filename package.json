@@ -1,7 +1,12 @@
 {
-  "name": "app",
+  "name": "kvaq",
   "version": "1.0.0",
+  "description": "Android on-device AI chat built with Expo, React Native, and the QVAC SDK.",
+  "license": "MIT",
   "main": "index.ts",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "expo": {
     "doctor": {
       "appConfigFieldsNotSyncedCheck": {
@@ -29,16 +34,28 @@
     "react-native-safe-area-context": "~5.7.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
     "@react-native-community/cli": "^20.1.3",
     "@react-native/metro-config": "^0.85.3",
     "@types/react": "~19.2.2",
+    "expo-doctor": "^1.19.10",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check_think.mjs",
+    "doctor": "expo-doctor",
+    "audit": "npm audit --audit-level=moderate",
+    "verify": "npm run typecheck && npm test && npm run doctor && npm run audit",
+    "android:debug": "cd android && ./gradlew :app:assembleDebug",
+    "smoke:android": "./scripts/smoke-android.sh",
+    "demo:mcp": "bun demo-server/kvaq-demo-server.ts"
   },
-  "private": true
+  "overrides": {
+    "uuid": "^11.1.1"
+  }
 }

@@ -1,83 +1,86 @@
 # Kvaq
 
-On-device AI chat for Android, built on **[QVAC](https://qvac.tether.io)**.
+Kvaq is an Android on-device AI chat app built with Expo, React Native, and
+the QVAC SDK.
 
-Kvaq ports the llama.cpp reference app onto the QVAC SDK:
-all inference — LLM chat, embeddings, RAG, speech recognition — runs through
-`@qvac/sdk`, which executes inside an embedded Bare runtime worker via
-`react-native-bare-kit`. No hand-rolled JNI bridges; models load from the QVAC
-registry.
+The app routes LLM chat, embeddings, RAG, and speech recognition through
+`@qvac/sdk`, which runs inside an embedded Bare runtime worker through
+`react-native-bare-kit`. Platform I/O that QVAC does not provide, such as
+document picking, microphone capture, and text-to-speech output, uses Expo or
+React Native modules.
 
-> Research / hackathon build. Android-only for now.
+This repository is source-ready for Android development. It is not a Play Store
+release package and it does not ship production signing credentials.
 
-## Architecture
+## Status
 
-```
-Expo / React-Native (Hermes)  ──RPC──▶  react-native-bare-kit Worklet
-  • screens, state, MCP, Nostr             • @qvac/* addons (llamacpp, whisper, …)
-  • qvacService (this app's native.ts)     • worker.mobile.bundle.js
-```
+Verified locally:
 
-`src/services/native.ts` exposes the `Llama` / `Whisper` / `Speech` surface the
-app expects and implements it on the QVAC SDK, emitting the same
-`DeviceEventEmitter` events the UI subscribes to.
+- TypeScript check: `npm run typecheck`
+- Unit smoke: `npm test`
+- Expo project check: `npm run doctor`
+- Android debug APK build: `npm run android:debug`
 
-## Status — what works (verified on a Pixel 9a)
+Verified previously on a Pixel 9a:
 
-- ✅ Boot + QVAC worker init (`react-native-bare-kit` → `@qvac/sdk`)
-- ✅ Model download + load from the QVAC registry (LLM, Whisper, embeddings)
-  with **real download progress** (bytes + %)
-- ✅ Streaming chat (`completion` → `tokenStream` → UI), with tool-calling path
-- ✅ Persistence: conversations + auto-restore of the last model on restart
-- ✅ **TTS** — `expo-speech` (Android platform engine). Tap “Listen” on a reply.
-- ✅ **Embeddings + RAG** — `@qvac/sdk` `ragIngest`/`ragSearch`. Document Library
-  ingests; chat with RAG on retrieves and injects context.
-- ✅ **STT** — `expo-audio` mic capture → QVAC `transcribe`. Tap the mic, speak,
-  tap again; the transcript drops into the input.
+- QVAC worker boot through `react-native-bare-kit`
+- Model download and load from the QVAC registry
+- Streaming chat
+- Conversation persistence and last-model restore
+- Platform TTS through `expo-speech`
+- QVAC embeddings and RAG
+- QVAC Whisper transcription with `expo-audio` capture
 
-## Features and where they run
+## Requirements
+
+- Node.js 22.13 or newer
+- npm 11 or newer
+- Android SDK 36 and NDK 29
+- A physical Android device for realistic QVAC inference testing
+- Optional: Bun, only for the demo MCP stdio server
+
+Expo SDK 56 targets React Native 0.85 and React 19.2.3, so dependency changes
+should stay within that SDK family unless the native project is regenerated and
+verified.
+
+The native Android project is intentionally checked in. Expo Doctor's
+`appConfigFieldsNotSyncedCheck` is disabled because this repository is not using
+a pure Continuous Native Generation workflow; changes to `app.json` that affect
+native configuration must be applied to `android/` intentionally and verified.
+
+
+## Features
 
 | Feature | Implementation |
 |---|---|
-| LLM chat / streaming | QVAC `completion`/`unloadModel`/`cancel` |
-| Embeddings + RAG | QVAC `embed`/`ragIngest`/`ragSearch` (workspace `kvaq`) |
-| Speech-to-text | QVAC `transcribe` (Whisper) |
-| Text-to-speech | `expo-speech` (platform engine; audio output, not inference) |
-| Document picking | `expo-document-picker` (file I/O; QVAC has no document API) |
-| MCP / Nostr tool-calling | ported pure-TS from the reference app |
+| LLM chat and streaming | QVAC `completion`, `cancel`, `unloadModel` |
+| Embeddings and RAG | QVAC `embed`, `ragIngest`, `ragSearch` |
+| Speech-to-text | QVAC `transcribe` |
+| Text-to-speech | `expo-speech` platform output |
+| Document picking | `expo-document-picker` and `expo-file-system` |
+| HTTP MCP tool calling | Pure TypeScript JSON-RPC client |
+| Nostr MCP tool calling | Pure TypeScript Nostr/NIP-44 client |
 
-## Known limitations / follow-ups
+## Known Limitations
 
-- **PDF/EPUB text extraction** is not wired — document ingest supports plain
-  text (paste + `.txt`/`.md` via the picker). PDF/EPUB extraction needs a
-  renderer library (QVAC has no document API).
-- TTS uses the platform engine rather than QVAC's ONNX TTS (which would need a
-  large model download). This is audio output, not inference.
+- Android is the only supported platform in this repository.
+- PDF and EPUB extraction are not implemented. Document ingest supports pasted
+  text and plain text/Markdown files.
+- TTS uses the platform engine, not a QVAC ONNX TTS model.
+- The optional demo MCP server is a stdio server. Exposing it over Nostr
+  requires an external ContextVM/Nostr gateway.
 
-## Build & run (physical device, USB debugging)
+## Demo MCP Server
+
+The optional demo stdio server exposes `bitcoin_price` and `kvaq_status` tools.
 
 ```bash
 npm install
-npm install -D @react-native/metro-config @react-native-community/cli @react-native/metro-config
-npx expo prebuild --platform android            # generates native project + QVAC worker bundle
-
-# bundle JS into the APK (debug builds don't connect to Metro)
-npx react-native bundle --platform android --dev false \
-  --entry-file index.ts \
-  --bundle-output android/app/src/main/assets/index.android.bundle \
-  --assets-dest android/app/src/main/res/
-
-cd android && ./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+npm run demo:mcp
 ```
 
-The debug APK is ~480 MB (Bare runtime + addon `.so`).
-
-## End-to-end smoke
-
-`scripts/smoke-android.sh [device-serial]` — bundles, builds, installs, launches,
-and asserts a QVAC worker boot + streamed completion on-device.
+See [demo-server/README.md](demo-server/README.md) for details.
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).

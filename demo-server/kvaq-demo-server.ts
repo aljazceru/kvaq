@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
-// Demo MCP tool server (stdio) for the Kvaq product video.
-// Exposes fast, reliable tools with memorable results. Bridged to Nostr by
-// demo-gateway.ts. Tools:
+// Demo MCP tool server (stdio).
+// Exposes fast, reliable tools with memorable results:
 //   - bitcoin_price(): live BTC/USD from a public no-auth endpoint (with cache)
 //   - kvaq_status(): deterministic device/build stats (never fails)
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
