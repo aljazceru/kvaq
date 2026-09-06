@@ -41,3 +41,5 @@ android/app/src/main/res/drawable-*/
 .DS_Store
 videos/*.mp4
 videos/raw-*
+
+.planning/debug/
